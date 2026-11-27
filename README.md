@@ -6,17 +6,28 @@ A [Home Assistant](https://www.home-assistant.io/) custom integration for
 [PrintOps](https://github.com/ichwars/PrintOps). It brings your printers into
 Home Assistant via the PrintOps REST API — no MQTT broker required.
 
-## Features (V1, read-only)
+## Features
 
 - One device per printer with sensors: state, stage, progress, remaining time,
   current print, nozzle/bed/chamber temperatures, WiFi signal, HMS error count,
   layer
-- Binary sensors: online, printing, door open, chamber light, SD card,
-  timelapse
+- Binary sensors: online, printing, door open, chamber light, SD card, timelapse
+- Switch: chamber light
 - Hub device with a queue sensor (pending/printing counts)
 - Smart plugs as power binary sensors
 - Config flow (URL + API key), re-authentication when the key changes, options
   flow for the poll interval (default 30 s)
+- Services for automations: `printops.pause_print`, `resume_print`,
+  `stop_print`, `set_chamber_light`, `set_print_speed`, `start_queue_item`,
+  `cancel_queue_item` (printer services target the printer device)
+- English and German UI
+
+### API key scopes
+
+Reading needs the **read status** scope (`can_read_status`). The control
+services additionally need **control printer** (`can_control_printer`) and,
+for queue item start/cancel, **queue** (`can_queue`). Create the key in
+PrintOps under Settings → API keys.
 
 If you prefer MQTT: PrintOps itself can publish Home Assistant MQTT discovery
 messages (Settings → Network → MQTT publishing) — see the PrintOps docs. The two

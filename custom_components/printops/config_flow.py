@@ -82,18 +82,14 @@ class PrintOpsConfigFlow(ConfigFlow, domain=DOMAIN):
         self._reauth_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
         return await self.async_step_reauth_confirm()
 
-    async def async_step_reauth_confirm(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
+    async def async_step_reauth_confirm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         entry = self._reauth_entry
         if user_input is not None:
             api_key = user_input[CONF_API_KEY].strip()
             error = await self._async_validate(entry.data[CONF_URL], api_key)
             if error is None:
-                self.hass.config_entries.async_update_entry(
-                    entry, data={**entry.data, CONF_API_KEY: api_key}
-                )
+                self.hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_API_KEY: api_key})
                 await self.hass.config_entries.async_reload(entry.entry_id)
                 return self.async_abort(reason="reauth_successful")
             errors["base"] = error

@@ -14,7 +14,20 @@ DEFAULT_SCAN_INTERVAL = 30
 MIN_SCAN_INTERVAL = 10
 MAX_SCAN_INTERVAL = 300
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
+
+SERVICE_PAUSE_PRINT = "pause_print"
+SERVICE_RESUME_PRINT = "resume_print"
+SERVICE_STOP_PRINT = "stop_print"
+SERVICE_SET_CHAMBER_LIGHT = "set_chamber_light"
+SERVICE_SET_PRINT_SPEED = "set_print_speed"
+SERVICE_START_QUEUE_ITEM = "start_queue_item"
+SERVICE_CANCEL_QUEUE_ITEM = "cancel_queue_item"
+
+ATTR_ITEM_ID = "item_id"
+ATTR_ON = "on"
+ATTR_MODE = "mode"
+ATTR_SKIP_FILAMENT_CHECK = "skip_filament_check"
 
 
 class PrinterState(StrEnum):

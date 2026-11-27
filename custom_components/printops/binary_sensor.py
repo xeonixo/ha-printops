@@ -97,11 +97,7 @@ class PrintOpsPrinterBinarySensor(PrintOpsPrinterEntity, BinarySensorEntity):
         status = self.status
         if self.entity_description.key == "online":
             return super().available and status is not None
-        return (
-            super().available
-            and status is not None
-            and self.entity_description.available_fn(status)
-        )
+        return super().available and status is not None and self.entity_description.available_fn(status)
 
 
 class PrintOpsPlugBinarySensor(PrintOpsPlugEntity, BinarySensorEntity):

@@ -183,11 +183,7 @@ class PrintOpsPrinterSensor(PrintOpsPrinterEntity, SensorEntity):
     @property
     def available(self) -> bool:
         status = self.status
-        return (
-            super().available
-            and status is not None
-            and self.entity_description.available_fn(status)
-        )
+        return super().available and status is not None and self.entity_description.available_fn(status)
 
 
 class PrintOpsQueueSensor(PrintOpsHubEntity, SensorEntity):

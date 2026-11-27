@@ -8,9 +8,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.printops.const import DOMAIN
 
 
-async def test_setup_entry(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api
-) -> None:
+async def test_setup_entry(hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api) -> None:
     mock_api()
     mock_config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
@@ -73,9 +71,7 @@ async def test_unavailable_when_api_down(
     assert hass.states.get("sensor.x1c_state").state == "unavailable"
 
 
-async def test_unload_entry(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api
-) -> None:
+async def test_unload_entry(hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api) -> None:
     mock_api()
     mock_config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)

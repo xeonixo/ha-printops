@@ -37,6 +37,34 @@
       }
     }
   },
+  "services": {
+    "pause_print": { "name": "Pause print", "description": "Pauses the current print on the selected printer." },
+    "resume_print": { "name": "Resume print", "description": "Resumes a paused print on the selected printer." },
+    "stop_print": { "name": "Stop print", "description": "Stops the current print on the selected printer." },
+    "set_chamber_light": {
+      "name": "Set chamber light",
+      "description": "Turns the chamber light of the selected printer on or off.",
+      "fields": { "on": { "name": "On", "description": "True turns the light on, false turns it off." } }
+    },
+    "set_print_speed": {
+      "name": "Set print speed",
+      "description": "Sets the print speed mode of the selected printer.",
+      "fields": { "mode": { "name": "Mode", "description": "1 = silent, 2 = standard, 3 = sport, 4 = ludicrous." } }
+    },
+    "start_queue_item": {
+      "name": "Start queue item",
+      "description": "Manually starts a staged queue item in PrintOps.",
+      "fields": {
+        "item_id": { "name": "Queue item ID", "description": "The ID of the queue item to start." },
+        "skip_filament_check": { "name": "Skip filament check", "description": "Start even if the filament check would fail." }
+      }
+    },
+    "cancel_queue_item": {
+      "name": "Cancel queue item",
+      "description": "Cancels a pending queue item in PrintOps.",
+      "fields": { "item_id": { "name": "Queue item ID", "description": "The ID of the queue item to cancel." } }
+    }
+  },
   "entity": {
     "sensor": {
       "printer_state": { "name": "State" },
@@ -62,6 +90,9 @@
       "sdcard": { "name": "SD card" },
       "timelapse": { "name": "Timelapse" },
       "plug_state": { "name": "Power" }
+    },
+    "switch": {
+      "chamber_light": { "name": "Chamber light" }
     }
   }
 }

@@ -42,10 +42,12 @@ class PrintOpsClient:
         self._headers = {"X-API-Key": api_key, "Accept": "application/json"}
         self._timeout = aiohttp.ClientTimeout(total=timeout)
 
-    async def _get(self, path: str) -> Any:
+    async def _request(self, method: str, path: str, params: dict | None = None) -> Any:
         url = f"{self._base}{path}"
         try:
-            async with self._session.get(url, headers=self._headers, timeout=self._timeout) as resp:
+            async with self._session.request(
+                method, url, headers=self._headers, params=params, timeout=self._timeout
+            ) as resp:
                 if resp.status in (401, 403):
                     raise PrintOpsAuthError(f"API key rejected ({resp.status})")
                 resp.raise_for_status()
@@ -54,6 +56,12 @@ class PrintOpsClient:
             raise
         except (TimeoutError, aiohttp.ClientError) as err:
             raise PrintOpsConnectionError(f"Cannot reach PrintOps: {err}") from err
+
+    async def _get(self, path: str) -> Any:
+        return await self._request("GET", path)
+
+    async def _post(self, path: str, params: dict | None = None) -> Any:
+        return await self._request("POST", path, params=params)
 
     async def async_health(self) -> dict[str, Any]:
         """Ping endpoint used by the config flow to validate URL + key."""
@@ -74,6 +82,32 @@ class PrintOpsClient:
     async def async_get_smart_plugs(self) -> list[SmartPlug]:
         data = await self._get("/smart-plugs/")
         return [SmartPlug.from_api(item) for item in data]
+
+    # --- Control endpoints (require API key scope can_control_printer / can_queue) ---
+
+    async def async_pause_print(self, printer_id: int) -> None:
+        await self._post(f"/printers/{printer_id}/print/pause")
+
+    async def async_resume_print(self, printer_id: int) -> None:
+        await self._post(f"/printers/{printer_id}/print/resume")
+
+    async def async_stop_print(self, printer_id: int) -> None:
+        await self._post(f"/printers/{printer_id}/print/stop")
+
+    async def async_set_chamber_light(self, printer_id: int, on: bool) -> None:
+        await self._post(f"/printers/{printer_id}/chamber-light", params={"on": "true" if on else "false"})
+
+    async def async_set_print_speed(self, printer_id: int, mode: int) -> None:
+        await self._post(f"/printers/{printer_id}/print-speed", params={"mode": str(mode)})
+
+    async def async_start_queue_item(self, item_id: int, skip_filament_check: bool = False) -> None:
+        await self._post(
+            f"/queue/{item_id}/start",
+            params={"skip_filament_check": "true" if skip_filament_check else "false"},
+        )
+
+    async def async_cancel_queue_item(self, item_id: int) -> None:
+        await self._post(f"/queue/{item_id}/cancel")
 
     async def async_fetch_all(self) -> PrintOpsData:
         """Fetch printers, all printer statuses, queue and plugs in parallel."""

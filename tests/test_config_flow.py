@@ -60,9 +60,7 @@ async def test_user_flow_invalid_auth(hass: HomeAssistant) -> None:
     assert result["errors"] == {"base": "invalid_auth"}
 
 
-async def test_user_flow_duplicate(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api
-) -> None:
+async def test_user_flow_duplicate(hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api) -> None:
     mock_api()
     mock_config_entry.add_to_hass(hass)
     result = await hass.config_entries.flow.async_init(
@@ -76,8 +74,6 @@ async def test_options_flow(hass: HomeAssistant, mock_config_entry: MockConfigEn
     mock_config_entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
     assert result["type"] == "form"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], user_input={"scan_interval": 60}
-    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], user_input={"scan_interval": 60})
     assert result["type"] == "create_entry"
     assert result["data"] == {"scan_interval": 60}

@@ -104,7 +104,25 @@ def mock_api():
             mocked.get(f"{API}/system/health", payload=HEALTH_PAYLOAD)
             mocked.get(f"{API}/printers/", payload=printers_payload)
             for printer in printers_payload:
-                mocked.get(f"{API}/printers/{printer['id']}/status", payload=status_payload)
+                pid = printer["id"]
+                mocked.get(f"{API}/printers/{pid}/status", payload=status_payload)
+                mocked.post(f"{API}/printers/{pid}/print/pause", payload={"success": True})
+                mocked.post(f"{API}/printers/{pid}/print/resume", payload={"success": True})
+                mocked.post(f"{API}/printers/{pid}/print/stop", payload={"success": True})
+                mocked.post(f"{API}/printers/{pid}/chamber-light?on=true", payload={"success": True})
+                mocked.post(f"{API}/printers/{pid}/chamber-light?on=false", payload={"success": True})
+                for mode in (1, 2, 3, 4):
+                    mocked.post(f"{API}/printers/{pid}/print-speed?mode={mode}", payload={"success": True})
+            for item in queue_payload:
+                mocked.post(
+                    f"{API}/queue/{item['id']}/start?skip_filament_check=true",
+                    payload={"success": True},
+                )
+                mocked.post(
+                    f"{API}/queue/{item['id']}/start?skip_filament_check=false",
+                    payload={"success": True},
+                )
+                mocked.post(f"{API}/queue/{item['id']}/cancel", payload={"success": True})
             mocked.get(f"{API}/queue/", payload=queue_payload)
             mocked.get(f"{API}/smart-plugs/", payload=plugs_payload)
 
