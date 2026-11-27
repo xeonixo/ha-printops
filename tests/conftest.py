@@ -47,6 +47,26 @@ STATUS_PAYLOAD = {
     "layer_num": 120,
     "total_layers": 280,
     "stg_cur_name": "Printing",
+    "ams": [
+        {
+            "id": 1,
+            "humidity": 12,
+            "temp": 31.5,
+            "dry_time": 45,
+            "dry_status": 2,
+            "is_ams_ht": False,
+            "tray": [
+                {
+                    "id": 0,
+                    "tray_type": "PLA",
+                    "tray_color": "#FF0000",
+                    "remain": 80,
+                    "tray_sub_brands": "Bambu PLA Basic",
+                },
+                {"id": 1, "tray_type": None, "tray_color": None, "remain": 0},
+            ],
+        }
+    ],
 }
 
 QUEUE_PAYLOAD = [

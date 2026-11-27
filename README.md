@@ -13,6 +13,8 @@ Home Assistant via the PrintOps REST API — no MQTT broker required.
   layer
 - Binary sensors: online, printing, door open, chamber light, SD card, timelapse
 - Switch: chamber light
+- AMS units: humidity, temperature, drying time, and one sensor per slot
+  (filament type or `empty`, with color/remaining attributes)
 - Hub device with a queue sensor (pending/printing counts)
 - Smart plugs as power binary sensors
 - Config flow (URL + API key), re-authentication when the key changes, options

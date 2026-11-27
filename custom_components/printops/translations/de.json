@@ -38,61 +38,144 @@
     }
   },
   "services": {
-    "pause_print": { "name": "Druck pausieren", "description": "Pausiert den aktuellen Druck auf dem ausgewählten Drucker." },
-    "resume_print": { "name": "Druck fortsetzen", "description": "Setzt einen pausierten Druck auf dem ausgewählten Drucker fort." },
-    "stop_print": { "name": "Druck stoppen", "description": "Stoppt den aktuellen Druck auf dem ausgewählten Drucker." },
+    "pause_print": {
+      "name": "Druck pausieren",
+      "description": "Pausiert den aktuellen Druck auf dem ausgewählten Drucker."
+    },
+    "resume_print": {
+      "name": "Druck fortsetzen",
+      "description": "Setzt einen pausierten Druck auf dem ausgewählten Drucker fort."
+    },
+    "stop_print": {
+      "name": "Druck stoppen",
+      "description": "Stoppt den aktuellen Druck auf dem ausgewählten Drucker."
+    },
     "set_chamber_light": {
       "name": "Kammerlicht setzen",
       "description": "Schaltet das Kammerlicht des ausgewählten Druckers ein oder aus.",
-      "fields": { "on": { "name": "An", "description": "True schaltet das Licht ein, false schaltet es aus." } }
+      "fields": {
+        "on": {
+          "name": "An",
+          "description": "True schaltet das Licht ein, false schaltet es aus."
+        }
+      }
     },
     "set_print_speed": {
       "name": "Druckgeschwindigkeit setzen",
       "description": "Setzt die Druckgeschwindigkeit des ausgewählten Druckers.",
-      "fields": { "mode": { "name": "Stufe", "description": "1 = leise, 2 = standard, 3 = sport, 4 = ludicrous." } }
+      "fields": {
+        "mode": {
+          "name": "Stufe",
+          "description": "1 = leise, 2 = standard, 3 = sport, 4 = ludicrous."
+        }
+      }
     },
     "start_queue_item": {
       "name": "Warteschlangen-Eintrag starten",
       "description": "Startet einen bereitgestellten Warteschlangen-Eintrag in PrintOps manuell.",
       "fields": {
-        "item_id": { "name": "Warteschlangen-ID", "description": "Die ID des zu startenden Eintrags." },
-        "skip_filament_check": { "name": "Filamentprüfung überspringen", "description": "Auch starten, wenn die Filamentprüfung fehlschlagen würde." }
+        "item_id": {
+          "name": "Warteschlangen-ID",
+          "description": "Die ID des zu startenden Eintrags."
+        },
+        "skip_filament_check": {
+          "name": "Filamentprüfung überspringen",
+          "description": "Auch starten, wenn die Filamentprüfung fehlschlagen würde."
+        }
       }
     },
     "cancel_queue_item": {
       "name": "Warteschlangen-Eintrag abbrechen",
       "description": "Bricht einen wartenden Warteschlangen-Eintrag in PrintOps ab.",
-      "fields": { "item_id": { "name": "Warteschlangen-ID", "description": "Die ID des abzubrechenden Eintrags." } }
+      "fields": {
+        "item_id": {
+          "name": "Warteschlangen-ID",
+          "description": "Die ID des abzubrechenden Eintrags."
+        }
+      }
     }
   },
   "entity": {
     "sensor": {
-      "printer_state": { "name": "Status" },
-      "stage": { "name": "Phase" },
-      "progress": { "name": "Fortschritt" },
-      "remaining_time": { "name": "Verbleibende Zeit" },
-      "current_print": { "name": "Aktueller Druck" },
-      "nozzle_temp": { "name": "Düsentemperatur" },
-      "nozzle_target": { "name": "Düsenziel" },
-      "bed_temp": { "name": "Betttemperatur" },
-      "bed_target": { "name": "Bettziel" },
-      "chamber_temp": { "name": "Kammertemperatur" },
-      "wifi_signal": { "name": "WLAN-Signal" },
-      "hms_errors": { "name": "HMS-Fehler" },
-      "layer": { "name": "Schicht" },
-      "queue_pending": { "name": "Warteschlange ausstehend" }
+      "printer_state": {
+        "name": "Status"
+      },
+      "stage": {
+        "name": "Phase"
+      },
+      "progress": {
+        "name": "Fortschritt"
+      },
+      "remaining_time": {
+        "name": "Verbleibende Zeit"
+      },
+      "current_print": {
+        "name": "Aktueller Druck"
+      },
+      "nozzle_temp": {
+        "name": "Düsentemperatur"
+      },
+      "nozzle_target": {
+        "name": "Düsenziel"
+      },
+      "bed_temp": {
+        "name": "Betttemperatur"
+      },
+      "bed_target": {
+        "name": "Bettziel"
+      },
+      "chamber_temp": {
+        "name": "Kammertemperatur"
+      },
+      "wifi_signal": {
+        "name": "WLAN-Signal"
+      },
+      "hms_errors": {
+        "name": "HMS-Fehler"
+      },
+      "layer": {
+        "name": "Schicht"
+      },
+      "queue_pending": {
+        "name": "Warteschlange ausstehend"
+      },
+      "ams_humidity": {
+        "name": "Luftfeuchtigkeit"
+      },
+      "ams_temperature": {
+        "name": "Temperatur"
+      },
+      "ams_dry_time": {
+        "name": "Verbleibende Trocknungszeit"
+      }
     },
     "binary_sensor": {
-      "online": { "name": "Online" },
-      "printing": { "name": "Druckt" },
-      "door_open": { "name": "Tür offen" },
-      "chamber_light": { "name": "Kammerlicht" },
-      "sdcard": { "name": "SD-Karte" },
-      "timelapse": { "name": "Zeitraffer" },
-      "plug_state": { "name": "Strom" }
+      "online": {
+        "name": "Online"
+      },
+      "printing": {
+        "name": "Druckt"
+      },
+      "door_open": {
+        "name": "Tür offen"
+      },
+      "chamber_light": {
+        "name": "Kammerlicht"
+      },
+      "sdcard": {
+        "name": "SD-Karte"
+      },
+      "timelapse": {
+        "name": "Zeitraffer"
+      },
+      "plug_state": {
+        "name": "Strom"
+      }
     },
     "switch": {
-      "chamber_light": { "name": "Kammerlicht" }
+      "chamber_light": {
+        "name": "Kammerlicht"
+      }
     }
   }
 }

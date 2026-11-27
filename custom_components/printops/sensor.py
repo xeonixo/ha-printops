@@ -212,6 +212,115 @@ class PrintOpsQueueSensor(PrintOpsHubEntity, SensorEntity):
         }
 
 
+class PrintOpsAmsSensor(PrintOpsPrinterEntity, SensorEntity):
+    """A sensor on one AMS unit of a printer."""
+
+    entity_description: PrintOpsSensorDescription
+
+    def __init__(
+        self,
+        coordinator: PrintOpsDataUpdateCoordinator,
+        printer_id: int,
+        unit_id: int,
+        description: PrintOpsSensorDescription,
+    ) -> None:
+        super().__init__(coordinator, printer_id)
+        self.entity_description = description
+        self._unit_id = unit_id
+        self._attr_unique_id = f"{printer_id}_ams_{unit_id}_{description.key}"
+
+    def _unit(self) -> Any:
+        status = self.status
+        if status is None:
+            return None
+        for unit in status.ams:
+            if unit.id == self._unit_id:
+                return unit
+        return None
+
+    @property
+    def native_value(self) -> Any:
+        unit = self._unit()
+        if unit is None:
+            return None
+        return self.entity_description.value_fn(unit)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._unit() is not None
+
+
+class PrintOpsAmsSlotSensor(PrintOpsPrinterEntity, SensorEntity):
+    """Filament type and attributes of one AMS slot."""
+
+    _attr_icon = "mdi:alpha-s-circle-outline"
+
+    def __init__(
+        self,
+        coordinator: PrintOpsDataUpdateCoordinator,
+        printer_id: int,
+        unit_id: int,
+        tray_id: int,
+    ) -> None:
+        super().__init__(coordinator, printer_id)
+        self._unit_id = unit_id
+        self._tray_id = tray_id
+        self._attr_unique_id = f"{printer_id}_ams_{unit_id}_slot_{tray_id}"
+        self._attr_name = f"Slot {tray_id + 1}"
+
+    def _tray(self) -> Any:
+        status = self.status
+        if status is None:
+            return None
+        for unit in status.ams:
+            if unit.id == self._unit_id:
+                for tray in unit.trays:
+                    if tray.id == self._tray_id:
+                        return tray
+        return None
+
+    @property
+    def native_value(self) -> Any:
+        tray = self._tray()
+        if tray is None:
+            return None
+        return tray.type or "empty"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        tray = self._tray()
+        if tray is None:
+            return {}
+        return {"color": tray.color, "remaining": tray.remain}
+
+
+AMS_SENSORS: tuple[PrintOpsSensorDescription, ...] = (
+    PrintOpsSensorDescription(
+        key="humidity",
+        translation_key="ams_humidity",
+        native_unit_of_measurement=PERCENTAGE,
+        icon="mdi:water-percent",
+        value_fn=lambda unit: unit.humidity,
+    ),
+    PrintOpsSensorDescription(
+        key="temperature",
+        translation_key="ams_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda unit: unit.temperature,
+    ),
+    PrintOpsSensorDescription(
+        key="dry_time",
+        translation_key="ams_dry_time",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        icon="mdi:tumble-dryer",
+        value_fn=lambda unit: unit.dry_time or None,
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: PrintOpsConfigEntry,
@@ -226,13 +335,19 @@ async def async_setup_entry(
 
     @callback
     def _async_add_printer_entities() -> None:
-        new = [
-            PrintOpsPrinterSensor(coordinator, printer_id, description)
-            for printer_id in coordinator.data.printers
-            if printer_id not in known_printers
-            for description in PRINTER_SENSORS
-        ]
-        known_printers.update(coordinator.data.printers)
+        new: list[CoordinatorEntity] = []
+        for printer_id in coordinator.data.printers:
+            if printer_id not in known_printers:
+                known_printers.add(printer_id)
+                new.extend(
+                    PrintOpsPrinterSensor(coordinator, printer_id, description) for description in PRINTER_SENSORS
+                )
+                status = coordinator.data.statuses.get(printer_id)
+                for unit in status.ams if status else []:
+                    new.extend(
+                        PrintOpsAmsSensor(coordinator, printer_id, unit.id, description) for description in AMS_SENSORS
+                    )
+                    new.extend(PrintOpsAmsSlotSensor(coordinator, printer_id, unit.id, tray.id) for tray in unit.trays)
         if new:
             async_add_entities(new)
 

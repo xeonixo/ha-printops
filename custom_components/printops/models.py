@@ -30,6 +30,48 @@ class Printer:
 
 
 @dataclass(frozen=True)
+class AmsTray:
+    """One AMS slot as reported inside PrinterStatus.ams."""
+
+    id: int
+    type: str | None
+    color: str | None
+    remain: int | None
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> AmsTray:
+        return cls(
+            id=data.get("id", 0),
+            type=data.get("tray_type"),
+            color=data.get("tray_color"),
+            remain=data.get("remain"),
+        )
+
+
+@dataclass(frozen=True)
+class AmsUnit:
+    """One AMS unit as reported inside PrinterStatus.ams."""
+
+    id: int
+    humidity: int | None
+    temperature: float | None
+    dry_time: int | None
+    is_ams_ht: bool
+    trays: list[AmsTray]
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> AmsUnit:
+        return cls(
+            id=data["id"],
+            humidity=data.get("humidity"),
+            temperature=data.get("temp"),
+            dry_time=data.get("dry_time"),
+            is_ams_ht=bool(data.get("is_ams_ht", False)),
+            trays=[AmsTray.from_api(t) for t in data.get("tray") or []],
+        )
+
+
+@dataclass(frozen=True)
 class PrinterStatus:
     """Live status as returned by GET /api/v1/printers/{id}/status."""
 
@@ -50,6 +92,7 @@ class PrinterStatus:
     layer_num: int | None
     total_layers: int | None
     stage_name: str | None
+    ams: list[AmsUnit]
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> PrinterStatus:
@@ -71,6 +114,7 @@ class PrinterStatus:
             layer_num=data.get("layer_num"),
             total_layers=data.get("total_layers"),
             stage_name=data.get("stg_cur_name"),
+            ams=[AmsUnit.from_api(u) for u in data.get("ams") or []],
         )
 
 
