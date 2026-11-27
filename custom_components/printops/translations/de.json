@@ -5,7 +5,7 @@
         "title": "Mit PrintOps verbinden",
         "description": "URL deiner PrintOps-Instanz und einen API-Schlüssel mit Lesezugriff eingeben (in PrintOps: Einstellungen → API-Schlüssel).",
         "data": {
-          "url": "URL (z. B. http://printops.local:8080)",
+          "url": "URL deiner PrintOps-Instanz (Protokoll, Host und Port)",
           "api_key": "API-Schlüssel (bb_...)"
         }
       },

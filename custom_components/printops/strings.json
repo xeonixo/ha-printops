@@ -5,7 +5,7 @@
         "title": "Connect to PrintOps",
         "description": "Enter the URL of your PrintOps instance and an API key with read access (Settings → API keys in PrintOps).",
         "data": {
-          "url": "URL (e.g. http://printops.local:8080)",
+          "url": "URL of your PrintOps instance (protocol, host and port)",
           "api_key": "API key (bb_...)"
         }
       },

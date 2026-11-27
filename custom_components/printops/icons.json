@@ -1,9 +1,4 @@
 {
-  "integration": {
-    "printops": {
-      "default": "mdi:printer-3d"
-    }
-  },
   "entity": {
     "sensor": {
       "printer_state": {
