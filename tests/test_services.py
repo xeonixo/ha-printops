@@ -38,7 +38,7 @@ async def test_pause_print_service(hass: HomeAssistant, mock_config_entry: MockC
 
 async def test_set_chamber_light_service(hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api) -> None:
     device_id = await _setup_with_device(hass, mock_config_entry, mock_api)
-    await hass.services.async_call(DOMAIN, "set_chamber_light", {"device_id": device_id, "on": True}, blocking=True)
+    await hass.services.async_call(DOMAIN, "set_chamber_light", {"device_id": device_id, "state": True}, blocking=True)
 
 
 async def test_set_print_speed_service(hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api) -> None:

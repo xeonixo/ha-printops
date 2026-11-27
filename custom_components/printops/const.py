@@ -25,7 +25,7 @@ SERVICE_START_QUEUE_ITEM = "start_queue_item"
 SERVICE_CANCEL_QUEUE_ITEM = "cancel_queue_item"
 
 ATTR_ITEM_ID = "item_id"
-ATTR_ON = "on"
+ATTR_ON = "state"
 ATTR_MODE = "mode"
 ATTR_SKIP_FILAMENT_CHECK = "skip_filament_check"
 

@@ -54,7 +54,7 @@
       "name": "Set chamber light",
       "description": "Turns the chamber light of the selected printer on or off.",
       "fields": {
-        "on": {
+        "state": {
           "name": "On",
           "description": "True turns the light on, false turns it off."
         }

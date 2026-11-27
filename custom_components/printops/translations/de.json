@@ -54,7 +54,7 @@
       "name": "Kammerlicht setzen",
       "description": "Schaltet das Kammerlicht des ausgewählten Druckers ein oder aus.",
       "fields": {
-        "on": {
+        "state": {
           "name": "An",
           "description": "True schaltet das Licht ein, false schaltet es aus."
         }

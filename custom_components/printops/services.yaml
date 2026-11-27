@@ -1,11 +1,8 @@
 pause_print:
   name: Pause print
   description: Pauses the current print on the selected printer.
-  fields:
-    device_id:
-      name: Printer
-      description: The PrintOps printer to pause.
-      required: true
+  target:
+    device:
       selector:
         device:
           integration: printops
@@ -13,11 +10,8 @@ pause_print:
 resume_print:
   name: Resume print
   description: Resumes a paused print on the selected printer.
-  fields:
-    device_id:
-      name: Printer
-      description: The PrintOps printer to resume.
-      required: true
+  target:
+    device:
       selector:
         device:
           integration: printops
@@ -25,11 +19,8 @@ resume_print:
 stop_print:
   name: Stop print
   description: Stops the current print on the selected printer.
-  fields:
-    device_id:
-      name: Printer
-      description: The PrintOps printer to stop.
-      required: true
+  target:
+    device:
       selector:
         device:
           integration: printops
@@ -37,15 +28,13 @@ stop_print:
 set_chamber_light:
   name: Set chamber light
   description: Turns the chamber light of the selected printer on or off.
-  fields:
-    device_id:
-      name: Printer
-      description: The PrintOps printer whose chamber light to set.
-      required: true
+  target:
+    device:
       selector:
         device:
           integration: printops
-    "on":
+  fields:
+    state:
       name: On
       description: True turns the light on, false turns it off.
       required: true
@@ -55,14 +44,12 @@ set_chamber_light:
 set_print_speed:
   name: Set print speed
   description: Sets the print speed mode of the selected printer.
-  fields:
-    device_id:
-      name: Printer
-      description: The PrintOps printer to configure.
-      required: true
+  target:
+    device:
       selector:
         device:
           integration: printops
+  fields:
     mode:
       name: Mode
       description: 1 = silent, 2 = standard, 3 = sport, 4 = ludicrous.
