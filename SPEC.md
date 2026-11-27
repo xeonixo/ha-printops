@@ -52,8 +52,8 @@ custom_components/printops/
   coordinator.py       → DataUpdateCoordinator, 30 s scan interval
   const.py             → DOMAIN, CONF_* keys, defaults
   entity.py            → PrintOpsEntity base (device_info per printer)
-  sensor.py            → printer state, progress, remaining time, temps, queue length, energy
-  binary_sensor.py     → online, printing, door (if reported)
+  sensor.py            → printer state, progress, remaining time, current file, temps, wifi, hms count, queue length
+  binary_sensor.py     → online, printing, door, chamber light, sdcard, plug state
   strings.json + translations/en.json (de.json later)
 tests/
   conftest.py          → mock PrintOps API (aiohttp test server or aioresponses)
@@ -100,12 +100,20 @@ SPEC.md                → this file
 - Webhook-based push events instead of polling → V2.
 - Camera entity → V2 (PrintOps camera proxy endpoints).
 - MQTT support inside the integration → stays in PrintOps discovery layer.
+- Energy sensors from smart plugs → V2 (V1 exposes plug on/off state only).
 - German translation → V1.1.
 
-## Open Questions
-1. Repo name `ha-printops` OK? (matches ha-bambulab naming)
-2. License MIT OK?
-3. Minimum HA version: 2025.1 (proposal) — confirm.
-4. Poll interval 30 s OK, or should it be configurable in options flow?
-5. Should the integration also consume the MQTT relay if configured (hybrid),
-   or REST-only in V1? Proposal: REST-only, MQTT stays with PrintOps discovery.
+## Decisions (resolved — owner has no HA background, decided by best practice)
+1. Repo name: `ha-printops` (matches ha-bambulab naming).
+2. License: MIT.
+3. Minimum HA version: 2025.6.0 (hacs.json `homeassistant` key).
+4. Poll interval: default 30 s, configurable 10–300 s via options flow.
+5. REST-only in V1; MQTT stays in PrintOps' own discovery layer.
+
+## API Contract (PrintOps REST, API key scope `can_read_status`, header `X-API-Key: bb_...`)
+- `GET /api/v1/system/health` → config-flow validation (200 = reachable + valid key)
+- `GET /api/v1/printers/` → `list[PrinterResponse]` (`id`, `name`, `serial_number`, `model`, `firmware_version`, `nozzle_count`)
+- `GET /api/v1/printers/{id}/status` → `PrinterStatus` (`connected`, `state`, `progress`, `remaining_time`, `gcode_file`, `subtask_name`, `temperatures` dict with keys `nozzle`, `nozzle_target`, `nozzle_2`, `nozzle_2_target`, `bed`, `bed_target`, `chamber`, `chamber_target`, `wifi_signal`, `door_open`, `chamber_light`, `sdcard`, `timelapse`, `hms_errors`, `ams`, `layer_num`, `total_layers`, `stg_cur_name`)
+- `GET /api/v1/queue/` → `list[PrintQueueItemResponse]` (`status`: `pending|printing|completed|failed|skipped|cancelled`, `printer_id`)
+- `GET /api/v1/smart-plugs/` → `list[SmartPlugResponse]` (`id`, `name`, `last_state`, `printer_id`)
+- 401/403 → invalid auth; connection errors → cannot connect.

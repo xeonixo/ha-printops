@@ -1,0 +1,34 @@
+# Tasks: ha-printops V1
+
+- [ ] Scaffold: hacs.json, manifest.json, const.py, models.py, api.py, pyproject/ruff
+  - Acceptance: files exist; `ruff check custom_components/` clean
+  - Verify: `ruff check custom_components/`
+  - Files: hacs.json, custom_components/printops/{manifest.json,const.py,models.py,api.py}, pyproject.toml
+- [ ] Config flow + strings/translations
+  - Acceptance: flow validates via GET /api/v1/system/health; 401/403 → invalid_auth; timeout → cannot_connect; unique_id = normalized host; options flow for scan_interval 10–300 s (default 30)
+  - Verify: `pytest tests/test_config_flow.py -q`
+  - Files: config_flow.py, strings.json, translations/en.json
+- [ ] Coordinator + __init__ + entity base
+  - Acceptance: coordinator fetches printers, per-printer status, queue, plugs; UpdateFailed on error; entry setup/ unload works
+  - Verify: `pytest tests/test_coordinator.py tests/test_init.py -q`
+  - Files: coordinator.py, __init__.py, entity.py
+- [ ] Sensors + binary sensors
+  - Acceptance: per-printer device with state/progress/remaining_time/current file/temps/wifi/hms sensors; online/printing/door/light/sdcard/plug binary sensors; queue length sensor; dynamic add for new printers
+  - Verify: `pytest tests/test_sensor.py tests/test_binary_sensor.py -q`
+  - Files: sensor.py, binary_sensor.py
+- [ ] Tests + fixtures + requirements_test.txt
+  - Acceptance: ≥90 % coverage of custom_components/printops; fixtures mirror PrintOps schemas
+  - Verify: `pytest tests/ --cov=custom_components/printops --cov-report=term-missing`
+  - Files: tests/*, requirements_test.txt
+- [ ] CI workflows
+  - Acceptance: pytest workflow green; hassfest + HACS validation action green
+  - Verify: push to PR branch, check Actions
+  - Files: .github/workflows/test.yml, .github/workflows/validate.yml
+- [ ] README + docs
+  - Acceptance: HACS badge, install steps, config flow docs, entity list, link to PrintOps MQTT discovery docs
+  - Verify: markdown renders on GitHub
+  - Files: README.md
+- [ ] Commit + push main; open PR if branch used
+  - Acceptance: main contains full V1; all checks green
+  - Verify: `git log`, GitHub Actions status
+  - Files: all
