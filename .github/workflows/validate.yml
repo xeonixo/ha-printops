@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 0 * * *"
 
 jobs:
   validate:
@@ -11,10 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: HACS validation
-        uses: hacs/action@v2
+        uses: hacs/action@main
         with:
           category: integration
       - name: hassfest validation
-        uses: homeassistant/actions/hassfest@master
-        with:
-          path: custom_components/printops
+        uses: home-assistant/actions/hassfest@master

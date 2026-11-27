@@ -91,11 +91,16 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 
 @pytest.fixture(autouse=True)
 def _threaded_resolver(monkeypatch):
-    """Use ThreadedResolver in tests so pycares leaves no shutdown thread."""
+    """Use ThreadedResolver in tests so pycares leaves no shutdown thread.
+
+    Newer HA versions dropped the AsyncResolver import entirely — nothing to
+    patch there.
+    """
     import homeassistant.helpers.aiohttp_client as aiohttp_client
     from aiohttp.resolver import ThreadedResolver
 
-    monkeypatch.setattr(aiohttp_client, "AsyncResolver", ThreadedResolver)
+    if hasattr(aiohttp_client, "AsyncResolver"):
+        monkeypatch.setattr(aiohttp_client, "AsyncResolver", ThreadedResolver)
 
 
 @pytest.fixture
