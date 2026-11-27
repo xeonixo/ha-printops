@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0] - 2026-11-27
+
+### Added
+- Brand images in `brand/` following the Home Assistant 2026.3 local-brand
+  schema: `icon.png`, `dark_icon.png`, `logo.png`, `dark_logo.png` plus `@2x`
+  variants — the integration icon and logo now show in the HA UI and HACS
+  marketplace without the brands repository
+- Dark-theme logo variant (white text) and light-theme logo variant (dark text)
+
+### Changed
+- Brand icon regenerated from the 512px source (no upscaling)
+
 ## [0.2.0] - 2026-11-27
 
 ### Added
