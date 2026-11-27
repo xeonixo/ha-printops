@@ -1,0 +1,67 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to PrintOps",
+        "description": "Enter the URL of your PrintOps instance and an API key with read access (Settings → API keys in PrintOps).",
+        "data": {
+          "url": "URL (e.g. http://printops.local:8080)",
+          "api_key": "API key (bb_...)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate PrintOps",
+        "description": "The API key for {url} was rejected. Enter a new key.",
+        "data": {
+          "api_key": "API key (bb_...)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect — check the URL and that PrintOps is running.",
+      "invalid_auth": "Invalid API key or missing read permission.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This PrintOps instance is already configured.",
+      "reauth_successful": "Re-authentication was successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "PrintOps options",
+        "data": {
+          "scan_interval": "Poll interval (seconds)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "printer_state": { "name": "State" },
+      "stage": { "name": "Stage" },
+      "progress": { "name": "Progress" },
+      "remaining_time": { "name": "Remaining time" },
+      "current_print": { "name": "Current print" },
+      "nozzle_temp": { "name": "Nozzle temperature" },
+      "nozzle_target": { "name": "Nozzle target" },
+      "bed_temp": { "name": "Bed temperature" },
+      "bed_target": { "name": "Bed target" },
+      "chamber_temp": { "name": "Chamber temperature" },
+      "wifi_signal": { "name": "WiFi signal" },
+      "hms_errors": { "name": "HMS errors" },
+      "layer": { "name": "Layer" },
+      "queue_pending": { "name": "Queue pending" }
+    },
+    "binary_sensor": {
+      "online": { "name": "Online" },
+      "printing": { "name": "Printing" },
+      "door_open": { "name": "Door open" },
+      "chamber_light": { "name": "Chamber light" },
+      "sdcard": { "name": "SD card" },
+      "timelapse": { "name": "Timelapse" },
+      "plug_state": { "name": "Power" }
+    }
+  }
+}

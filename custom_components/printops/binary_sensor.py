@@ -1,0 +1,157 @@
+"""Binary sensors for PrintOps printers and smart plugs."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+    BinarySensorEntityDescription,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+from . import PrintOpsConfigEntry
+from .const import PrinterState
+from .coordinator import PrintOpsDataUpdateCoordinator
+from .entity import PrintOpsPlugEntity, PrintOpsPrinterEntity
+from .models import PrinterStatus
+
+
+@dataclass(frozen=True, kw_only=True)
+class PrintOpsBinarySensorDescription(BinarySensorEntityDescription):
+    """Describes a printer binary sensor."""
+
+    is_on_fn: Callable[[PrinterStatus], bool | None]
+    available_fn: Callable[[PrinterStatus], bool] = lambda status: True
+
+
+PRINTER_BINARY_SENSORS: tuple[PrintOpsBinarySensorDescription, ...] = (
+    PrintOpsBinarySensorDescription(
+        key="online",
+        translation_key="online",
+        device_class=BinarySensorDeviceClass.CONNECTIVITY,
+        is_on_fn=lambda s: s.connected,
+        # Always available so a disconnected printer still reports "off".
+        available_fn=lambda s: True,
+    ),
+    PrintOpsBinarySensorDescription(
+        key="printing",
+        translation_key="printing",
+        device_class=BinarySensorDeviceClass.RUNNING,
+        is_on_fn=lambda s: s.state == PrinterState.RUNNING,
+    ),
+    PrintOpsBinarySensorDescription(
+        key="door_open",
+        translation_key="door_open",
+        device_class=BinarySensorDeviceClass.DOOR,
+        is_on_fn=lambda s: s.door_open,
+    ),
+    PrintOpsBinarySensorDescription(
+        key="chamber_light",
+        translation_key="chamber_light",
+        device_class=BinarySensorDeviceClass.LIGHT,
+        is_on_fn=lambda s: s.chamber_light,
+    ),
+    PrintOpsBinarySensorDescription(
+        key="sdcard",
+        translation_key="sdcard",
+        icon="mdi:sd",
+        is_on_fn=lambda s: s.sdcard,
+    ),
+    PrintOpsBinarySensorDescription(
+        key="timelapse",
+        translation_key="timelapse",
+        icon="mdi:video",
+        is_on_fn=lambda s: s.timelapse,
+    ),
+)
+
+
+class PrintOpsPrinterBinarySensor(PrintOpsPrinterEntity, BinarySensorEntity):
+    """A printer binary sensor."""
+
+    entity_description: PrintOpsBinarySensorDescription
+
+    def __init__(
+        self,
+        coordinator: PrintOpsDataUpdateCoordinator,
+        printer_id: int,
+        description: PrintOpsBinarySensorDescription,
+    ) -> None:
+        super().__init__(coordinator, printer_id)
+        self.entity_description = description
+        self._attr_unique_id = f"{printer_id}_{description.key}"
+
+    @property
+    def is_on(self) -> bool | None:
+        status = self.status
+        if status is None:
+            return None
+        return self.entity_description.is_on_fn(status)
+
+    @property
+    def available(self) -> bool:
+        status = self.status
+        if self.entity_description.key == "online":
+            return super().available and status is not None
+        return (
+            super().available
+            and status is not None
+            and self.entity_description.available_fn(status)
+        )
+
+
+class PrintOpsPlugBinarySensor(PrintOpsPlugEntity, BinarySensorEntity):
+    """On/off state of a smart plug."""
+
+    entity_description = BinarySensorEntityDescription(
+        key="plug_state",
+        translation_key="plug_state",
+        device_class=BinarySensorDeviceClass.POWER,
+    )
+
+    def __init__(self, coordinator: PrintOpsDataUpdateCoordinator, plug_id: int) -> None:
+        super().__init__(coordinator, plug_id)
+        self._attr_unique_id = f"plug_{plug_id}_state"
+
+    @property
+    def is_on(self) -> bool | None:
+        plug = self.plug
+        if plug is None or plug.last_state is None:
+            return None
+        return plug.last_state.lower() == "on"
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: PrintOpsConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up PrintOps binary sensors."""
+    coordinator = entry.runtime_data
+
+    known_printers: set[int] = set()
+    known_plugs: set[int] = set()
+
+    @callback
+    def _async_add_entities() -> None:
+        new: list[BinarySensorEntity] = []
+        for printer_id in coordinator.data.printers:
+            if printer_id not in known_printers:
+                known_printers.add(printer_id)
+                new.extend(
+                    PrintOpsPrinterBinarySensor(coordinator, printer_id, description)
+                    for description in PRINTER_BINARY_SENSORS
+                )
+        for plug in coordinator.data.plugs:
+            if plug.id not in known_plugs:
+                known_plugs.add(plug.id)
+                new.append(PrintOpsPlugBinarySensor(coordinator, plug.id))
+        if new:
+            async_add_entities(new)
+
+    _async_add_entities()
+    entry.async_on_unload(coordinator.async_add_listener(_async_add_entities))

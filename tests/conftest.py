@@ -1,0 +1,111 @@
+"""Shared fixtures and API payload mocks."""
+
+from __future__ import annotations
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.printops.const import CONF_API_KEY, CONF_URL, DOMAIN
+
+BASE_URL = "http://printops.local:8080"
+API = f"{BASE_URL}/api/v1"
+
+PRINTERS_PAYLOAD = [
+    {
+        "id": 1,
+        "name": "X1C",
+        "serial_number": "00M09A3B2C00123",
+        "model": "BL-P001",
+        "firmware_version": "01.09.00.00",
+        "nozzle_count": 1,
+        "ip_address": "192.168.1.50",
+    }
+]
+
+STATUS_PAYLOAD = {
+    "id": 1,
+    "name": "X1C",
+    "connected": True,
+    "state": "RUNNING",
+    "progress": 42.5,
+    "remaining_time": 87,
+    "gcode_file": "benchy.3mf",
+    "subtask_name": "Benchy plate 1",
+    "temperatures": {
+        "nozzle": 219.5,
+        "nozzle_target": 220,
+        "bed": 60.1,
+        "bed_target": 60,
+        "chamber": 38.0,
+    },
+    "wifi_signal": -52,
+    "door_open": False,
+    "chamber_light": True,
+    "sdcard": True,
+    "timelapse": False,
+    "hms_errors": [{"code": "0700_4000"}],
+    "layer_num": 120,
+    "total_layers": 280,
+    "stg_cur_name": "Printing",
+}
+
+QUEUE_PAYLOAD = [
+    {"id": 10, "printer_id": 1, "status": "printing"},
+    {"id": 11, "printer_id": None, "status": "pending"},
+    {"id": 12, "printer_id": None, "status": "pending"},
+    {"id": 13, "printer_id": 1, "status": "completed"},
+]
+
+PLUGS_PAYLOAD = [
+    {"id": 5, "name": "Printer plug", "printer_id": 1, "last_state": "on"},
+]
+
+HEALTH_PAYLOAD = {"status": "ok"}
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(enable_custom_integrations):
+    """Load custom_components/printops in the test hass."""
+    yield
+
+
+@pytest.fixture(autouse=True)
+def _threaded_resolver(monkeypatch):
+    """Use ThreadedResolver in tests so pycares leaves no shutdown thread."""
+    import homeassistant.helpers.aiohttp_client as aiohttp_client
+    from aiohttp.resolver import ThreadedResolver
+
+    monkeypatch.setattr(aiohttp_client, "AsyncResolver", ThreadedResolver)
+
+
+@pytest.fixture
+def mock_config_entry() -> MockConfigEntry:
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="PrintOps (printops.local)",
+        data={CONF_URL: BASE_URL, CONF_API_KEY: "bb_test"},
+        unique_id="printops.local:8080",
+    )
+
+
+@pytest.fixture
+def mock_api():
+    """Mock all PrintOps endpoints used by the integration."""
+    from aioresponses import aioresponses
+
+    with aioresponses() as mocked:
+
+        def _register(
+            status_payload=STATUS_PAYLOAD,
+            printers_payload=PRINTERS_PAYLOAD,
+            queue_payload=QUEUE_PAYLOAD,
+            plugs_payload=PLUGS_PAYLOAD,
+        ) -> None:
+            mocked.get(f"{API}/system/health", payload=HEALTH_PAYLOAD)
+            mocked.get(f"{API}/printers/", payload=printers_payload)
+            for printer in printers_payload:
+                mocked.get(f"{API}/printers/{printer['id']}/status", payload=status_payload)
+            mocked.get(f"{API}/queue/", payload=queue_payload)
+            mocked.get(f"{API}/smart-plugs/", payload=plugs_payload)
+
+        yield _register

@@ -1,0 +1,245 @@
+"""Sensors for PrintOps printers and the queue."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import (
+    PERCENTAGE,
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    UnitOfTemperature,
+    UnitOfTime,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from . import PrintOpsConfigEntry
+from .coordinator import PrintOpsDataUpdateCoordinator
+from .entity import PrintOpsHubEntity, PrintOpsPrinterEntity
+from .models import PrinterStatus
+
+
+@dataclass(frozen=True, kw_only=True)
+class PrintOpsSensorDescription(SensorEntityDescription):
+    """Describes a printer sensor with a value extractor."""
+
+    value_fn: Callable[[PrinterStatus], Any]
+    attrs_fn: Callable[[PrinterStatus], dict[str, Any]] | None = None
+    available_fn: Callable[[PrinterStatus], bool] = lambda status: True
+
+
+def _temp(key: str) -> Callable[[PrinterStatus], Any]:
+    return lambda status: status.temperatures.get(key)
+
+
+def _has_temp(key: str) -> Callable[[PrinterStatus], bool]:
+    return lambda status: key in status.temperatures
+
+
+PRINTER_SENSORS: tuple[PrintOpsSensorDescription, ...] = (
+    PrintOpsSensorDescription(
+        key="state",
+        translation_key="printer_state",
+        icon="mdi:printer-3d",
+        value_fn=lambda s: (s.state or "unknown").lower(),
+    ),
+    PrintOpsSensorDescription(
+        key="stage",
+        translation_key="stage",
+        icon="mdi:list-status",
+        value_fn=lambda s: s.stage_name,
+    ),
+    PrintOpsSensorDescription(
+        key="progress",
+        translation_key="progress",
+        native_unit_of_measurement=PERCENTAGE,
+        icon="mdi:progress-clock",
+        value_fn=lambda s: s.progress,
+    ),
+    PrintOpsSensorDescription(
+        key="remaining_time",
+        translation_key="remaining_time",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        icon="mdi:timer-outline",
+        value_fn=lambda s: s.remaining_time,
+    ),
+    PrintOpsSensorDescription(
+        key="current_print",
+        translation_key="current_print",
+        icon="mdi:file-document-outline",
+        value_fn=lambda s: s.subtask_name or s.gcode_file,
+    ),
+    PrintOpsSensorDescription(
+        key="nozzle_temp",
+        translation_key="nozzle_temp",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_temp("nozzle"),
+        available_fn=_has_temp("nozzle"),
+    ),
+    PrintOpsSensorDescription(
+        key="nozzle_target",
+        translation_key="nozzle_target",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_temp("nozzle_target"),
+        available_fn=_has_temp("nozzle_target"),
+    ),
+    PrintOpsSensorDescription(
+        key="bed_temp",
+        translation_key="bed_temp",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_temp("bed"),
+        available_fn=_has_temp("bed"),
+    ),
+    PrintOpsSensorDescription(
+        key="bed_target",
+        translation_key="bed_target",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_temp("bed_target"),
+        available_fn=_has_temp("bed_target"),
+    ),
+    PrintOpsSensorDescription(
+        key="chamber_temp",
+        translation_key="chamber_temp",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_temp("chamber"),
+        available_fn=_has_temp("chamber"),
+    ),
+    PrintOpsSensorDescription(
+        key="wifi_signal",
+        translation_key="wifi_signal",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=False,
+        value_fn=lambda s: s.wifi_signal,
+    ),
+    PrintOpsSensorDescription(
+        key="hms_errors",
+        translation_key="hms_errors",
+        icon="mdi:alert-circle-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda s: len(s.hms_errors),
+        attrs_fn=lambda s: {"errors": [e.get("code") for e in s.hms_errors]},
+    ),
+    PrintOpsSensorDescription(
+        key="layer",
+        translation_key="layer",
+        icon="mdi:layers",
+        value_fn=lambda s: s.layer_num,
+        attrs_fn=lambda s: {"total_layers": s.total_layers},
+    ),
+)
+
+
+class PrintOpsPrinterSensor(PrintOpsPrinterEntity, SensorEntity):
+    """A printer sensor."""
+
+    entity_description: PrintOpsSensorDescription
+
+    def __init__(
+        self,
+        coordinator: PrintOpsDataUpdateCoordinator,
+        printer_id: int,
+        description: PrintOpsSensorDescription,
+    ) -> None:
+        super().__init__(coordinator, printer_id)
+        self.entity_description = description
+        self._attr_unique_id = f"{printer_id}_{description.key}"
+
+    @property
+    def native_value(self) -> Any:
+        status = self.status
+        if status is None:
+            return None
+        return self.entity_description.value_fn(status)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        status = self.status
+        if status is None or self.entity_description.attrs_fn is None:
+            return None
+        return self.entity_description.attrs_fn(status)
+
+    @property
+    def available(self) -> bool:
+        status = self.status
+        return (
+            super().available
+            and status is not None
+            and self.entity_description.available_fn(status)
+        )
+
+
+class PrintOpsQueueSensor(PrintOpsHubEntity, SensorEntity):
+    """Number of pending queue entries across all printers."""
+
+    entity_description = SensorEntityDescription(
+        key="queue_pending",
+        translation_key="queue_pending",
+        icon="mdi:format-list-numbered",
+        state_class=SensorStateClass.MEASUREMENT,
+    )
+
+    def __init__(self, coordinator: PrintOpsDataUpdateCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_queue_pending"
+
+    @property
+    def native_value(self) -> int:
+        return len(self.coordinator.data.pending_queue)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {
+            "printing": sum(1 for i in self.coordinator.data.queue if i.status == "printing"),
+            "total": len(self.coordinator.data.queue),
+        }
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: PrintOpsConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up PrintOps sensors."""
+    coordinator = entry.runtime_data
+    entities: list[CoordinatorEntity] = [
+        PrintOpsQueueSensor(coordinator),
+    ]
+    known_printers: set[int] = set()
+
+    @callback
+    def _async_add_printer_entities() -> None:
+        new = [
+            PrintOpsPrinterSensor(coordinator, printer_id, description)
+            for printer_id in coordinator.data.printers
+            if printer_id not in known_printers
+            for description in PRINTER_SENSORS
+        ]
+        known_printers.update(coordinator.data.printers)
+        if new:
+            async_add_entities(new)
+
+    _async_add_printer_entities()
+    entry.async_on_unload(coordinator.async_add_listener(_async_add_printer_entities))
+    async_add_entities(entities)

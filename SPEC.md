@@ -106,7 +106,8 @@ SPEC.md                → this file
 ## Decisions (resolved — owner has no HA background, decided by best practice)
 1. Repo name: `ha-printops` (matches ha-bambulab naming).
 2. License: MIT.
-3. Minimum HA version: 2025.6.0 (hacs.json `homeassistant` key).
+3. Minimum HA version: 2025.1.0 (hacs.json `homeassistant` key; matches the
+   pinned test environment `homeassistant==2025.1.x`).
 4. Poll interval: default 30 s, configurable 10–300 s via options flow.
 5. REST-only in V1; MQTT stays in PrintOps' own discovery layer.
 
