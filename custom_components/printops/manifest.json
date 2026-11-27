@@ -1,11 +1,11 @@
 {
-  "domain": "printops",
-  "name": "PrintOps",
   "codeowners": ["@xeonixo"],
   "config_flow": true,
   "documentation": "https://github.com/xeonixo/ha-printops",
+  "domain": "printops",
   "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/xeonixo/ha-printops/issues",
+  "name": "PrintOps",
   "version": "0.1.0"
 }
