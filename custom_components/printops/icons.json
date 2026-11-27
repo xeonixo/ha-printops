@@ -6,32 +6,85 @@
   },
   "entity": {
     "sensor": {
-      "printer_state": { "default": "mdi:printer-3d" },
-      "stage": { "default": "mdi:list-status" },
-      "progress": { "default": "mdi:progress-clock" },
-      "remaining_time": { "default": "mdi:timer-outline" },
-      "current_print": { "default": "mdi:file-document-outline" },
-      "nozzle_temp": { "default": "mdi:thermometer" },
-      "nozzle_target": { "default": "mdi:thermometer" },
-      "bed_temp": { "default": "mdi:thermometer" },
-      "bed_target": { "default": "mdi:thermometer" },
-      "chamber_temp": { "default": "mdi:thermometer" },
-      "wifi_signal": { "default": "mdi:wifi" },
-      "hms_errors": { "default": "mdi:alert-circle-outline" },
-      "layer": { "default": "mdi:layers" },
-      "queue_pending": { "default": "mdi:format-list-numbered" }
+      "printer_state": {
+        "default": "mdi:printer-3d"
+      },
+      "stage": {
+        "default": "mdi:list-status"
+      },
+      "progress": {
+        "default": "mdi:progress-clock"
+      },
+      "remaining_time": {
+        "default": "mdi:timer-outline"
+      },
+      "current_print": {
+        "default": "mdi:file-document-outline"
+      },
+      "nozzle_temp": {
+        "default": "mdi:thermometer"
+      },
+      "nozzle_target": {
+        "default": "mdi:thermometer"
+      },
+      "bed_temp": {
+        "default": "mdi:thermometer"
+      },
+      "bed_target": {
+        "default": "mdi:thermometer"
+      },
+      "chamber_temp": {
+        "default": "mdi:thermometer"
+      },
+      "wifi_signal": {
+        "default": "mdi:wifi"
+      },
+      "hms_errors": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "layer": {
+        "default": "mdi:layers"
+      },
+      "queue_pending": {
+        "default": "mdi:format-list-numbered"
+      },
+      "ams_humidity": {
+        "default": "mdi:water-percent"
+      },
+      "ams_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "ams_dry_time": {
+        "default": "mdi:tumble-dryer"
+      }
     },
     "binary_sensor": {
-      "online": { "default": "mdi:printer-3d" },
-      "printing": { "default": "mdi:printer-3d-nozzle" },
-      "door_open": { "default": "mdi:door" },
-      "chamber_light": { "default": "mdi:lightbulb" },
-      "sdcard": { "default": "mdi:sd" },
-      "timelapse": { "default": "mdi:video" },
-      "plug_state": { "default": "mdi:power-plug" }
+      "online": {
+        "default": "mdi:printer-3d"
+      },
+      "printing": {
+        "default": "mdi:printer-3d-nozzle"
+      },
+      "door_open": {
+        "default": "mdi:door"
+      },
+      "chamber_light": {
+        "default": "mdi:lightbulb"
+      },
+      "sdcard": {
+        "default": "mdi:sd"
+      },
+      "timelapse": {
+        "default": "mdi:video"
+      },
+      "plug_state": {
+        "default": "mdi:power-plug"
+      }
     },
     "switch": {
-      "chamber_light": { "default": "mdi:lightbulb" }
+      "chamber_light": {
+        "default": "mdi:lightbulb"
+      }
     }
   }
 }
