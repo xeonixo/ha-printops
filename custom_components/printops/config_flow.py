@@ -43,7 +43,7 @@ DATA_SCHEMA = vol.Schema(
 class PrintOpsConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the initial config flow."""
 
-    VERSION = 1
+    VERSION = 2
 
     async def _async_validate(self, url: str, api_key: str) -> str | None:
         """Return an error key, or None when the connection works."""

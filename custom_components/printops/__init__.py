@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import inspect
+from typing import Any
+
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_DEVICE_ID, ATTR_ENTITY_ID
@@ -34,6 +37,43 @@ from .coordinator import PrintOpsDataUpdateCoordinator
 type PrintOpsConfigEntry = ConfigEntry[PrintOpsDataUpdateCoordinator]
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: PrintOpsConfigEntry) -> bool:
+    """Migrate config entry to the current version."""
+    if entry.version > 2:
+        return False
+    if entry.version == 1:
+        # Version 2 scopes all unique ids and plug device identifiers to the
+        # config entry, so a second PrintOps instance does not collide.
+        entry_id = entry.entry_id
+        # Newer Home Assistant renamed the async_update_entity keyword from
+        # new_unique_id to unique_id; use whichever this HA version accepts.
+        unique_id_kwarg = next(
+            key
+            for key in ("unique_id", "new_unique_id")
+            if key in inspect.signature(er.EntityRegistry.async_update_entity).parameters
+        )
+
+        def _migrate_entity(old_entry: er.RegistryEntry) -> dict[str, Any] | None:
+            if old_entry.unique_id.startswith(f"{entry_id}_"):
+                return None
+            return {unique_id_kwarg: f"{entry_id}_{old_entry.unique_id}"}
+
+        await er.async_migrate_entries(hass, entry_id, _migrate_entity)
+
+        dev_reg = dr.async_get(hass)
+        for device in dr.async_entries_for_config_entry(dev_reg, entry_id):
+            for domain, ident in device.identifiers:
+                if domain == DOMAIN and ident.startswith("plug_"):
+                    dev_reg.async_update_device(
+                        device.id,
+                        new_identifiers={(DOMAIN, f"{entry_id}_{ident}")},
+                    )
+                    break
+
+        hass.config_entries.async_update_entry(entry, version=2)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: PrintOpsConfigEntry) -> bool:
     """Set up PrintOps from a config entry."""
     client = PrintOpsClient(
@@ -46,6 +86,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: PrintOpsConfigEntry) -> 
 
     entry.runtime_data = coordinator
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+
+    hub_device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name="PrintOps",
+        manufacturer="PrintOps",
+    )
+    coordinator.hub_device_id = hub_device.id
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     await _async_register_services(hass)
@@ -75,6 +124,38 @@ async def async_unload_entry(hass: HomeAssistant, entry: PrintOpsConfigEntry) ->
 async def _async_update_listener(hass: HomeAssistant, entry: PrintOpsConfigEntry) -> None:
     """Reload when options (scan interval) change."""
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+def _resolve_queue_coordinator(hass: HomeAssistant, call: ServiceCall) -> PrintOpsDataUpdateCoordinator:
+    """Resolve the PrintOps instance for a queue item service call.
+
+    An optional device/entity target selects the instance; without one the
+    first configured instance is used (previous behavior).
+    """
+    coordinators = hass.data.get(DOMAIN, {})
+    if not coordinators:
+        raise ServiceValidationError("No PrintOps instance configured")
+
+    entry_id: str | None = None
+    dev_reg = dr.async_get(hass)
+    ent_reg = er.async_get(hass)
+    device_id = call.data.get(ATTR_DEVICE_ID)
+    entity_id = call.data.get(ATTR_ENTITY_ID)
+    if device_id:
+        device = dev_reg.async_get(device_id)
+        if device is not None:
+            entry_id = next(iter(device.config_entries), None)
+    elif entity_id:
+        reg_entry = ent_reg.async_get(entity_id)
+        if reg_entry is not None and reg_entry.device_id:
+            device = dev_reg.async_get(reg_entry.device_id)
+            if device is not None:
+                entry_id = next(iter(device.config_entries), None)
+    if entry_id is not None and entry_id in coordinators:
+        return coordinators[entry_id]
+    if device_id or entity_id:
+        raise ServiceValidationError("Target does not belong to a configured PrintOps instance")
+    return next(iter(coordinators.values()))
 
 
 def _resolve_printer(hass: HomeAssistant, call: ServiceCall) -> tuple[PrintOpsDataUpdateCoordinator, int]:
@@ -143,9 +224,7 @@ async def _async_register_services(hass: HomeAssistant) -> None:
     async def _handle_start_item(call: ServiceCall) -> None:
         item_id = int(call.data[ATTR_ITEM_ID])
         skip = bool(call.data.get(ATTR_SKIP_FILAMENT_CHECK, False))
-        coordinator = next(iter(hass.data.get(DOMAIN, {}).values()), None)
-        if coordinator is None:
-            raise ServiceValidationError("No PrintOps instance configured")
+        coordinator = _resolve_queue_coordinator(hass, call)
         try:
             await coordinator.client.async_start_queue_item(item_id, skip)
         except PrintOpsError as err:
@@ -154,9 +233,7 @@ async def _async_register_services(hass: HomeAssistant) -> None:
 
     async def _handle_cancel_item(call: ServiceCall) -> None:
         item_id = int(call.data[ATTR_ITEM_ID])
-        coordinator = next(iter(hass.data.get(DOMAIN, {}).values()), None)
-        if coordinator is None:
-            raise ServiceValidationError("No PrintOps instance configured")
+        coordinator = _resolve_queue_coordinator(hass, call)
         try:
             await coordinator.client.async_cancel_queue_item(item_id)
         except PrintOpsError as err:
@@ -189,6 +266,8 @@ async def _async_register_services(hass: HomeAssistant) -> None:
             {
                 vol.Required(ATTR_ITEM_ID): vol.Coerce(int),
                 vol.Optional(ATTR_SKIP_FILAMENT_CHECK, default=False): bool,
+                vol.Optional(ATTR_DEVICE_ID): str,
+                vol.Optional(ATTR_ENTITY_ID): str,
             }
         ),
     )
@@ -196,5 +275,11 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         DOMAIN,
         SERVICE_CANCEL_QUEUE_ITEM,
         _handle_cancel_item,
-        schema=vol.Schema({vol.Required(ATTR_ITEM_ID): vol.Coerce(int)}),
+        schema=vol.Schema(
+            {
+                vol.Required(ATTR_ITEM_ID): vol.Coerce(int),
+                vol.Optional(ATTR_DEVICE_ID): str,
+                vol.Optional(ATTR_ENTITY_ID): str,
+            }
+        ),
     )

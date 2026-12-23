@@ -17,6 +17,27 @@
 - AMS slot and external spool sensors expose the filament name
   (`tray_sub_brands`, attribute `filament`)
 
+### Fixed
+- AMS and slot entities are now created whenever the AMS reports data, not
+  only on the first refresh — an AMS that connects later (or a printer that
+  was offline at startup) no longer stays without entities
+- A disconnected printer no longer shows stale PrintOps status as live data:
+  all printer entities except the online binary sensor become unavailable
+  while `connected` is false (PrintOps keeps serving the last status —
+  verified against the PrintOps source)
+- Unique IDs are scoped to the PrintOps instance (config entry prefix), so a
+  second PrintOps instance gets its own entities; existing entity IDs and
+  history are migrated in place (config entry version 1 → 2)
+- `start_queue_item` and `cancel_queue_item` accept an optional device/entity
+  target to pick the PrintOps instance; without a target the first
+  configured instance is used, as before
+- Each AMS unit is its own device (named after the PrintOps convention,
+  e.g. "X1C AMS-A", HT modules "HT-A"), so multiple units are distinguishable;
+  entity IDs of existing entities do not change
+- Plug devices use `via_device_id` on Home Assistant versions that support it
+  (fixes the `via_device` deprecation warning, removal announced for HA
+  2027.8; the legacy key is kept for HA < 2025.12)
+
 ## [0.3.0] - 2026-11-27
 
 ### Added

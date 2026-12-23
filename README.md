@@ -11,11 +11,16 @@ Home Assistant via the PrintOps REST API — no MQTT broker required.
 - One device per printer with sensors: state, stage, progress, remaining time,
   current print, nozzle/bed/chamber temperatures, WiFi signal, HMS errors,
   layer — plus nozzle 2 temperature/target on dual-nozzle printers
-  (created only when the printer reports `nozzle_2`)
+  (created only when the printer reports `nozzle_2`). While a printer is
+  disconnected, all its entities except the online binary sensor go
+  unavailable, so stale status is never mistaken for live data
 - Binary sensors: online, printing, door open, chamber light, SD card, timelapse
 - Switch: chamber light
-- AMS units: humidity, temperature, drying time, and one sensor per slot
-  (filament type or `empty`, with color/remaining/filament-name attributes)
+- AMS units are separate devices (named after the PrintOps convention, e.g.
+  "X1C AMS-A", HT modules "HT-A") with humidity, temperature, drying time and
+  one sensor per slot (filament type or `empty`, with
+  color/remaining/filament-name attributes). Entities appear as soon as the
+  AMS reports data, even if it connects after Home Assistant starts
 - External spools (`vt_tray`): one sensor per spool with the same attributes
   as AMS slots, created only when the printer reports them
 - Cover image of the current print (`image.*_cover_image`), fetched from
@@ -29,7 +34,11 @@ Home Assistant via the PrintOps REST API — no MQTT broker required.
   flow for the poll interval (default 30 s)
 - Services for automations: `printops.pause_print`, `resume_print`,
   `stop_print`, `set_chamber_light`, `set_print_speed`, `start_queue_item`,
-  `cancel_queue_item` (printer services target the printer device)
+  `cancel_queue_item` (printer services target the printer device). With
+  more than one PrintOps instance, `start_queue_item`/`cancel_queue_item`
+  accept an optional device/entity target to select the instance
+- Multiple PrintOps instances are supported: all entity unique IDs are
+  scoped to the instance (existing entities are migrated automatically)
 - English and German UI
 
 ### API key scopes

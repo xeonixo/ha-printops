@@ -45,22 +45,22 @@ async def test_setup_entry(hass: HomeAssistant, mock_config_entry: MockConfigEnt
     assert plug is not None
     assert plug.state == "on"
 
-    humidity = hass.states.get("sensor.x1c_humidity")
+    humidity = hass.states.get("sensor.x1c_ams_b_humidity")
     assert humidity is not None
     assert humidity.state == "12"
 
-    ams_temp = hass.states.get("sensor.x1c_temperature")
+    ams_temp = hass.states.get("sensor.x1c_ams_b_temperature")
     assert ams_temp.state == "31.5"
 
-    dry_time = hass.states.get("sensor.x1c_drying_time_remaining")
+    dry_time = hass.states.get("sensor.x1c_ams_b_drying_time_remaining")
     assert dry_time.state == "45"
 
-    slot = hass.states.get("sensor.x1c_slot_1")
+    slot = hass.states.get("sensor.x1c_ams_b_slot_1")
     assert slot is not None
     assert slot.state == "PLA"
     assert slot.attributes["color"] == "#FF0000"
 
-    slot_empty = hass.states.get("sensor.x1c_slot_2")
+    slot_empty = hass.states.get("sensor.x1c_ams_b_slot_2")
     assert slot_empty.state == "empty"
 
 

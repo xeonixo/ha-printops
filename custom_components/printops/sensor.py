@@ -25,7 +25,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import PrintOpsConfigEntry
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsHubEntity, PrintOpsPrinterEntity
+from .entity import PrintOpsAmsDeviceEntity, PrintOpsHubEntity, PrintOpsPrinterEntity
 from .models import PrinterStatus
 
 
@@ -197,7 +197,7 @@ class PrintOpsPrinterSensor(PrintOpsPrinterEntity, SensorEntity):
     ) -> None:
         super().__init__(coordinator, printer_id)
         self.entity_description = description
-        self._attr_unique_id = f"{printer_id}_{description.key}"
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_{description.key}"
 
     @property
     def native_value(self) -> Any:
@@ -245,7 +245,7 @@ class PrintOpsQueueSensor(PrintOpsHubEntity, SensorEntity):
         }
 
 
-class PrintOpsAmsSensor(PrintOpsPrinterEntity, SensorEntity):
+class PrintOpsAmsSensor(PrintOpsAmsDeviceEntity, SensorEntity):
     """A sensor on one AMS unit of a printer."""
 
     entity_description: PrintOpsSensorDescription
@@ -257,10 +257,11 @@ class PrintOpsAmsSensor(PrintOpsPrinterEntity, SensorEntity):
         unit_id: int,
         description: PrintOpsSensorDescription,
     ) -> None:
-        super().__init__(coordinator, printer_id)
+        super().__init__(coordinator, printer_id, unit_id)
         self.entity_description = description
-        self._unit_id = unit_id
-        self._attr_unique_id = f"{printer_id}_ams_{unit_id}_{description.key}"
+        self._attr_unique_id = (
+            f"{coordinator.config_entry.entry_id}_{printer_id}_ams_{unit_id}_{description.key}"
+        )
 
     def _unit(self) -> Any:
         status = self.status
@@ -283,7 +284,7 @@ class PrintOpsAmsSensor(PrintOpsPrinterEntity, SensorEntity):
         return super().available and self._unit() is not None
 
 
-class PrintOpsAmsSlotSensor(PrintOpsPrinterEntity, SensorEntity):
+class PrintOpsAmsSlotSensor(PrintOpsAmsDeviceEntity, SensorEntity):
     """Filament type and attributes of one AMS slot."""
 
     _attr_icon = "mdi:alpha-s-circle-outline"
@@ -295,10 +296,11 @@ class PrintOpsAmsSlotSensor(PrintOpsPrinterEntity, SensorEntity):
         unit_id: int,
         tray_id: int,
     ) -> None:
-        super().__init__(coordinator, printer_id)
-        self._unit_id = unit_id
+        super().__init__(coordinator, printer_id, unit_id)
         self._tray_id = tray_id
-        self._attr_unique_id = f"{printer_id}_ams_{unit_id}_slot_{tray_id}"
+        self._attr_unique_id = (
+            f"{coordinator.config_entry.entry_id}_{printer_id}_ams_{unit_id}_slot_{tray_id}"
+        )
         self._attr_name = f"Slot {tray_id + 1}"
 
     def _tray(self) -> Any:
@@ -340,7 +342,7 @@ class PrintOpsExternalSpoolSensor(PrintOpsPrinterEntity, SensorEntity):
     ) -> None:
         super().__init__(coordinator, printer_id)
         self._spool_index = spool_index
-        self._attr_unique_id = f"{printer_id}_external_spool_{spool_index}"
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_external_spool_{spool_index}"
         self._attr_name = f"External spool {spool_index + 1}"
 
     def _tray(self) -> Any:

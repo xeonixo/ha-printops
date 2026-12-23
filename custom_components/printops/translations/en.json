@@ -81,6 +81,10 @@
         "skip_filament_check": {
           "name": "Skip filament check",
           "description": "Start even if the filament check would fail."
+        },
+        "device_id": {
+          "name": "PrintOps instance",
+          "description": "The PrintOps instance the queue item belongs to. Defaults to the first configured instance."
         }
       }
     },
@@ -91,6 +95,10 @@
         "item_id": {
           "name": "Queue item ID",
           "description": "The ID of the queue item to cancel."
+        },
+        "device_id": {
+          "name": "PrintOps instance",
+          "description": "The PrintOps instance the queue item belongs to. Defaults to the first configured instance."
         }
       }
     }

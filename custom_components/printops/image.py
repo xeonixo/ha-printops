@@ -24,7 +24,7 @@ class PrintOpsCoverImage(PrintOpsPrinterEntity, ImageEntity):
         PrintOpsPrinterEntity.__init__(self, coordinator, printer_id)
         ImageEntity.__init__(self, coordinator.hass)
         self._printer_id = printer_id
-        self._attr_unique_id = f"{printer_id}_cover"
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_cover"
         self._attr_translation_key = "cover"
         self._attr_image_last_updated = dt_util.utcnow()
         self._print_key: tuple[str | None, str | None] | None = None

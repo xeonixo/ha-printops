@@ -25,6 +25,7 @@ class PrintOpsDataUpdateCoordinator(DataUpdateCoordinator[PrintOpsData]):
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: PrintOpsClient) -> None:
         self.client = client
+        self.hub_device_id: str | None = None
         interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
         super().__init__(
             hass,

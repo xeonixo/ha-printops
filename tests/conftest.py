@@ -89,6 +89,31 @@ QUEUE_PAYLOAD = [
     {"id": 13, "printer_id": 1, "status": "completed"},
 ]
 
+STATUS_DISCONNECTED_PAYLOAD = {
+    **copy.deepcopy(STATUS_PAYLOAD),
+    "connected": False,
+}
+
+BASE_URL_2 = "http://printops2.local:8080"
+API_2 = f"{BASE_URL_2}/api/v1"
+
+PRINTERS_SECOND_PAYLOAD = [
+    {
+        "id": 1,
+        "name": "P1S",
+        "serial_number": "00M09A3B2C0999",
+        "model": "BL-P003",
+        "firmware_version": "01.09.00.00",
+        "nozzle_count": 1,
+    }
+]
+
+STATUS_SECOND_PAYLOAD = {
+    **copy.deepcopy(STATUS_PAYLOAD),
+    "name": "P1S",
+    "ams": [],
+}
+
 PLUGS_PAYLOAD = [
     {"id": 5, "name": "Printer plug", "printer_id": 1, "last_state": "on"},
 ]
@@ -162,6 +187,16 @@ def mock_config_entry() -> MockConfigEntry:
 
 
 @pytest.fixture
+def mock_config_entry_second() -> MockConfigEntry:
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="PrintOps (printops2.local)",
+        data={CONF_URL: BASE_URL_2, CONF_API_KEY: "bb_test_2"},
+        unique_id="printops2.local:8080",
+    )
+
+
+@pytest.fixture
 def mock_api():
     """Mock all PrintOps endpoints used by the integration."""
     from aioresponses import aioresponses
@@ -175,39 +210,41 @@ def mock_api():
             plugs_payload=PLUGS_PAYLOAD,
             status_payloads=None,
             cover_status=200,
+            base_url=BASE_URL,
         ) -> None:
-            mocked.get(f"{API}/system/health", payload=HEALTH_PAYLOAD)
-            mocked.get(f"{API}/printers/", payload=printers_payload)
+            api = base_url.rstrip("/") + "/api/v1"
+            mocked.get(f"{api}/system/health", payload=HEALTH_PAYLOAD)
+            mocked.get(f"{api}/printers/", payload=printers_payload)
             for printer in printers_payload:
                 pid = printer["id"]
                 mocked.get(
-                    f"{API}/printers/{pid}/status",
+                    f"{api}/printers/{pid}/status",
                     payload=(status_payloads or {}).get(pid, status_payload),
                 )
                 mocked.get(
-                    f"{API}/printers/{pid}/cover",
+                    f"{api}/printers/{pid}/cover",
                     status=cover_status,
                     body=COVER_BYTES if cover_status == 200 else b"",
                     content_type="image/jpeg",
                 )
-                mocked.post(f"{API}/printers/{pid}/print/pause", payload={"success": True})
-                mocked.post(f"{API}/printers/{pid}/print/resume", payload={"success": True})
-                mocked.post(f"{API}/printers/{pid}/print/stop", payload={"success": True})
-                mocked.post(f"{API}/printers/{pid}/chamber-light?on=true", payload={"success": True})
-                mocked.post(f"{API}/printers/{pid}/chamber-light?on=false", payload={"success": True})
+                mocked.post(f"{api}/printers/{pid}/print/pause", payload={"success": True})
+                mocked.post(f"{api}/printers/{pid}/print/resume", payload={"success": True})
+                mocked.post(f"{api}/printers/{pid}/print/stop", payload={"success": True})
+                mocked.post(f"{api}/printers/{pid}/chamber-light?on=true", payload={"success": True})
+                mocked.post(f"{api}/printers/{pid}/chamber-light?on=false", payload={"success": True})
                 for mode in (1, 2, 3, 4):
-                    mocked.post(f"{API}/printers/{pid}/print-speed?mode={mode}", payload={"success": True})
+                    mocked.post(f"{api}/printers/{pid}/print-speed?mode={mode}", payload={"success": True})
             for item in queue_payload:
                 mocked.post(
-                    f"{API}/queue/{item['id']}/start?skip_filament_check=true",
+                    f"{api}/queue/{item['id']}/start?skip_filament_check=true",
                     payload={"success": True},
                 )
                 mocked.post(
-                    f"{API}/queue/{item['id']}/start?skip_filament_check=false",
+                    f"{api}/queue/{item['id']}/start?skip_filament_check=false",
                     payload={"success": True},
                 )
-                mocked.post(f"{API}/queue/{item['id']}/cancel", payload={"success": True})
-            mocked.get(f"{API}/queue/", payload=queue_payload)
-            mocked.get(f"{API}/smart-plugs/", payload=plugs_payload)
+                mocked.post(f"{api}/queue/{item['id']}/cancel", payload={"success": True})
+            mocked.get(f"{api}/queue/", payload=queue_payload)
+            mocked.get(f"{api}/smart-plugs/", payload=plugs_payload)
 
         yield _register

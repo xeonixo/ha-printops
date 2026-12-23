@@ -93,6 +93,13 @@ start_queue_item:
       default: false
       selector:
         boolean:
+    device_id:
+      name: "PrintOps instance"
+      description: The PrintOps instance the queue item belongs to. Defaults to the first configured instance.
+      required: false
+      selector:
+        device:
+          integration: printops
 
 cancel_queue_item:
   name: Cancel queue item
@@ -105,3 +112,10 @@ cancel_queue_item:
       selector:
         number:
           min: 1
+    device_id:
+      name: "PrintOps instance"
+      description: The PrintOps instance the queue item belongs to. Defaults to the first configured instance.
+      required: false
+      selector:
+        device:
+          integration: printops

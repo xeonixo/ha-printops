@@ -81,6 +81,10 @@
         "skip_filament_check": {
           "name": "Filamentprüfung überspringen",
           "description": "Auch starten, wenn die Filamentprüfung fehlschlagen würde."
+        },
+        "device_id": {
+          "name": "PrintOps-Instanz",
+          "description": "Die PrintOps-Instanz, zu der der Eintrag gehört. Standard ist die erste konfigurierte Instanz."
         }
       }
     },
@@ -91,6 +95,10 @@
         "item_id": {
           "name": "Warteschlangen-ID",
           "description": "Die ID des abzubrechenden Eintrags."
+        },
+        "device_id": {
+          "name": "PrintOps-Instanz",
+          "description": "Die PrintOps-Instanz, zu der der Eintrag gehört. Standard ist die erste konfigurierte Instanz."
         }
       }
     }

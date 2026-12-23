@@ -76,7 +76,7 @@ async def test_slot_and_hms_attributes(
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
 
-    slot = hass.states.get("sensor.x1c_slot_1")
+    slot = hass.states.get("sensor.x1c_ams_b_slot_1")
     assert slot.attributes["filament"] == "Bambu PLA Basic"
 
     hms = hass.states.get("sensor.x1c_hms_errors")

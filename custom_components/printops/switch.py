@@ -45,7 +45,7 @@ class PrintOpsChamberLightSwitch(PrintOpsPrinterEntity, SwitchEntity):
 
     def __init__(self, coordinator: PrintOpsDataUpdateCoordinator, printer_id: int) -> None:
         super().__init__(coordinator, printer_id)
-        self._attr_unique_id = f"{printer_id}_chamber_light_switch"
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_chamber_light_switch"
 
     @property
     def is_on(self) -> bool | None:

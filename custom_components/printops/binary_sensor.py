@@ -26,6 +26,7 @@ class PrintOpsBinarySensorDescription(BinarySensorEntityDescription):
 
     is_on_fn: Callable[[PrinterStatus], bool | None]
     available_fn: Callable[[PrinterStatus], bool] = lambda status: True
+    available_when_disconnected: bool = False
 
 
 PRINTER_BINARY_SENSORS: tuple[PrintOpsBinarySensorDescription, ...] = (
@@ -36,6 +37,7 @@ PRINTER_BINARY_SENSORS: tuple[PrintOpsBinarySensorDescription, ...] = (
         is_on_fn=lambda s: s.connected,
         # Always available so a disconnected printer still reports "off".
         available_fn=lambda s: True,
+        available_when_disconnected=True,
     ),
     PrintOpsBinarySensorDescription(
         key="printing",
@@ -83,7 +85,8 @@ class PrintOpsPrinterBinarySensor(PrintOpsPrinterEntity, BinarySensorEntity):
     ) -> None:
         super().__init__(coordinator, printer_id)
         self.entity_description = description
-        self._attr_unique_id = f"{printer_id}_{description.key}"
+        self._attr_available_when_disconnected = description.available_when_disconnected
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_{description.key}"
 
     @property
     def is_on(self) -> bool | None:
@@ -95,8 +98,6 @@ class PrintOpsPrinterBinarySensor(PrintOpsPrinterEntity, BinarySensorEntity):
     @property
     def available(self) -> bool:
         status = self.status
-        if self.entity_description.key == "online":
-            return super().available and status is not None
         return super().available and status is not None and self.entity_description.available_fn(status)
 
 
@@ -111,7 +112,7 @@ class PrintOpsPlugBinarySensor(PrintOpsPlugEntity, BinarySensorEntity):
 
     def __init__(self, coordinator: PrintOpsDataUpdateCoordinator, plug_id: int) -> None:
         super().__init__(coordinator, plug_id)
-        self._attr_unique_id = f"plug_{plug_id}_state"
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_plug_{plug_id}_state"
 
     @property
     def is_on(self) -> bool | None:
