@@ -1,5 +1,22 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Second nozzle sensors (`nozzle_2` temperature/target) on dual-nozzle printers,
+  created only when the printer reports the keys
+- External spool sensors (`vt_tray`), one per spool, with the same attributes
+  as AMS slots
+- Cover image entity of the current print (`GET /printers/{id}/cover`); its
+  timestamp updates when a new print starts. The route accepts the
+  integration's `X-API-Key` (verified against the PrintOps source:
+  the media-token check falls back to header auth) and answers 404 when no
+  print is running
+- HMS error sensor attributes now include `description`, `severity` and
+  `full_code` per error (was: code only)
+- AMS slot and external spool sensors expose the filament name
+  (`tray_sub_brands`, attribute `filament`)
+
 ## [0.3.0] - 2026-11-27
 
 ### Added

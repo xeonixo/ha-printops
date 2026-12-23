@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -43,7 +45,18 @@ STATUS_PAYLOAD = {
     "chamber_light": True,
     "sdcard": True,
     "timelapse": False,
-    "hms_errors": [{"code": "0700_4000"}],
+    "hms_errors": [
+        {
+            "code": "0x4000",
+            "attr": 2146834944,
+            "module": 7,
+            "severity": 1,
+            "description": "Filament runout",
+            "actions": [],
+            "job_id": None,
+            "full_code": "07FF020000004000",
+        }
+    ],
     "layer_num": 120,
     "total_layers": 280,
     "stg_cur_name": "Printing",
@@ -81,6 +94,41 @@ PLUGS_PAYLOAD = [
 ]
 
 HEALTH_PAYLOAD = {"status": "ok"}
+
+COVER_BYTES = b"fake-cover-jpeg-bytes"
+
+PRINTERS_DUAL_PAYLOAD = [
+    *copy.deepcopy(PRINTERS_PAYLOAD),
+    {
+        "id": 2,
+        "name": "X1E",
+        "serial_number": "00M09A3B2C00456",
+        "model": "BL-P002",
+        "firmware_version": "01.09.00.00",
+        "nozzle_count": 2,
+    },
+]
+
+STATUS_DUAL_PAYLOAD = {
+    **copy.deepcopy(STATUS_PAYLOAD),
+    "id": 2,
+    "name": "X1E",
+    "temperatures": {
+        **STATUS_PAYLOAD["temperatures"],
+        "nozzle_2": 215.0,
+        "nozzle_2_target": 220,
+    },
+    "ams": [],
+    "vt_tray": [
+        {
+            "id": 0,
+            "tray_type": "PETG",
+            "tray_color": "#FFFFFF",
+            "remain": 64,
+            "tray_sub_brands": "Bambu PETG HF",
+        }
+    ],
+}
 
 
 @pytest.fixture(autouse=True)
@@ -125,12 +173,23 @@ def mock_api():
             printers_payload=PRINTERS_PAYLOAD,
             queue_payload=QUEUE_PAYLOAD,
             plugs_payload=PLUGS_PAYLOAD,
+            status_payloads=None,
+            cover_status=200,
         ) -> None:
             mocked.get(f"{API}/system/health", payload=HEALTH_PAYLOAD)
             mocked.get(f"{API}/printers/", payload=printers_payload)
             for printer in printers_payload:
                 pid = printer["id"]
-                mocked.get(f"{API}/printers/{pid}/status", payload=status_payload)
+                mocked.get(
+                    f"{API}/printers/{pid}/status",
+                    payload=(status_payloads or {}).get(pid, status_payload),
+                )
+                mocked.get(
+                    f"{API}/printers/{pid}/cover",
+                    status=cover_status,
+                    body=COVER_BYTES if cover_status == 200 else b"",
+                    content_type="image/jpeg",
+                )
                 mocked.post(f"{API}/printers/{pid}/print/pause", payload={"success": True})
                 mocked.post(f"{API}/printers/{pid}/print/resume", payload={"success": True})
                 mocked.post(f"{API}/printers/{pid}/print/stop", payload={"success": True})

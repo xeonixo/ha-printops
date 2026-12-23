@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -139,7 +140,17 @@ PRINTER_SENSORS: tuple[PrintOpsSensorDescription, ...] = (
         icon="mdi:alert-circle-outline",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda s: len(s.hms_errors),
-        attrs_fn=lambda s: {"errors": [e.get("code") for e in s.hms_errors]},
+        attrs_fn=lambda s: {
+            "errors": [
+                {
+                    "code": err.get("code"),
+                    "description": err.get("description"),
+                    "severity": err.get("severity"),
+                    "full_code": err.get("full_code"),
+                }
+                for err in s.hms_errors
+            ]
+        },
     ),
     PrintOpsSensorDescription(
         key="layer",
@@ -147,6 +158,28 @@ PRINTER_SENSORS: tuple[PrintOpsSensorDescription, ...] = (
         icon="mdi:layers",
         value_fn=lambda s: s.layer_num,
         attrs_fn=lambda s: {"total_layers": s.total_layers},
+    ),
+)
+
+
+NOZZLE_2_SENSORS: tuple[PrintOpsSensorDescription, ...] = (
+    PrintOpsSensorDescription(
+        key="nozzle_2_temp",
+        translation_key="nozzle_2_temp",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_temp("nozzle_2"),
+        available_fn=_has_temp("nozzle_2"),
+    ),
+    PrintOpsSensorDescription(
+        key="nozzle_2_target",
+        translation_key="nozzle_2_target",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_temp("nozzle_2_target"),
+        available_fn=_has_temp("nozzle_2_target"),
     ),
 )
 
@@ -291,7 +324,44 @@ class PrintOpsAmsSlotSensor(PrintOpsPrinterEntity, SensorEntity):
         tray = self._tray()
         if tray is None:
             return {}
-        return {"color": tray.color, "remaining": tray.remain}
+        return {"color": tray.color, "remaining": tray.remain, "filament": tray.sub_brand}
+
+
+class PrintOpsExternalSpoolSensor(PrintOpsPrinterEntity, SensorEntity):
+    """Filament type and attributes of one external spool (vt_tray)."""
+
+    _attr_icon = "mdi:alpha-s-circle-outline"
+
+    def __init__(
+        self,
+        coordinator: PrintOpsDataUpdateCoordinator,
+        printer_id: int,
+        spool_index: int,
+    ) -> None:
+        super().__init__(coordinator, printer_id)
+        self._spool_index = spool_index
+        self._attr_unique_id = f"{printer_id}_external_spool_{spool_index}"
+        self._attr_name = f"External spool {spool_index + 1}"
+
+    def _tray(self) -> Any:
+        status = self.status
+        if status is None or self._spool_index >= len(status.vt_tray):
+            return None
+        return status.vt_tray[self._spool_index]
+
+    @property
+    def native_value(self) -> Any:
+        tray = self._tray()
+        if tray is None:
+            return None
+        return tray.type or "empty"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        tray = self._tray()
+        if tray is None:
+            return {}
+        return {"color": tray.color, "remaining": tray.remain, "filament": tray.sub_brand}
 
 
 AMS_SENSORS: tuple[PrintOpsSensorDescription, ...] = (
@@ -331,23 +401,47 @@ async def async_setup_entry(
     entities: list[CoordinatorEntity] = [
         PrintOpsQueueSensor(coordinator),
     ]
-    known_printers: set[int] = set()
+    known_entities: set[str] = set()
 
     @callback
     def _async_add_printer_entities() -> None:
         new: list[CoordinatorEntity] = []
+
+        def _add_sensor(unique_id: str, factory: partial[CoordinatorEntity]) -> None:
+            if unique_id not in known_entities:
+                known_entities.add(unique_id)
+                new.append(factory())
+
         for printer_id in coordinator.data.printers:
-            if printer_id not in known_printers:
-                known_printers.add(printer_id)
-                new.extend(
-                    PrintOpsPrinterSensor(coordinator, printer_id, description) for description in PRINTER_SENSORS
+            status = coordinator.data.statuses.get(printer_id)
+            for description in PRINTER_SENSORS:
+                _add_sensor(
+                    f"{printer_id}_{description.key}",
+                    partial(PrintOpsPrinterSensor, coordinator, printer_id, description),
                 )
-                status = coordinator.data.statuses.get(printer_id)
-                for unit in status.ams if status else []:
-                    new.extend(
-                        PrintOpsAmsSensor(coordinator, printer_id, unit.id, description) for description in AMS_SENSORS
+            if status is not None and ("nozzle_2" in status.temperatures or "nozzle_2_target" in status.temperatures):
+                for description in NOZZLE_2_SENSORS:
+                    _add_sensor(
+                        f"{printer_id}_{description.key}",
+                        partial(PrintOpsPrinterSensor, coordinator, printer_id, description),
                     )
-                    new.extend(PrintOpsAmsSlotSensor(coordinator, printer_id, unit.id, tray.id) for tray in unit.trays)
+            if status is not None:
+                for spool_index in range(len(status.vt_tray)):
+                    _add_sensor(
+                        f"{printer_id}_external_spool_{spool_index}",
+                        partial(PrintOpsExternalSpoolSensor, coordinator, printer_id, spool_index),
+                    )
+            for unit in status.ams if status else []:
+                for description in AMS_SENSORS:
+                    _add_sensor(
+                        f"{printer_id}_ams_{unit.id}_{description.key}",
+                        partial(PrintOpsAmsSensor, coordinator, printer_id, unit.id, description),
+                    )
+                for tray in unit.trays:
+                    _add_sensor(
+                        f"{printer_id}_ams_{unit.id}_slot_{tray.id}",
+                        partial(PrintOpsAmsSlotSensor, coordinator, printer_id, unit.id, tray.id),
+                    )
         if new:
             async_add_entities(new)
 

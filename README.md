@@ -9,12 +9,20 @@ Home Assistant via the PrintOps REST API — no MQTT broker required.
 ## Features
 
 - One device per printer with sensors: state, stage, progress, remaining time,
-  current print, nozzle/bed/chamber temperatures, WiFi signal, HMS error count,
-  layer
+  current print, nozzle/bed/chamber temperatures, WiFi signal, HMS errors,
+  layer — plus nozzle 2 temperature/target on dual-nozzle printers
+  (created only when the printer reports `nozzle_2`)
 - Binary sensors: online, printing, door open, chamber light, SD card, timelapse
 - Switch: chamber light
 - AMS units: humidity, temperature, drying time, and one sensor per slot
-  (filament type or `empty`, with color/remaining attributes)
+  (filament type or `empty`, with color/remaining/filament-name attributes)
+- External spools (`vt_tray`): one sensor per spool with the same attributes
+  as AMS slots, created only when the printer reports them
+- Cover image of the current print (`image.*_cover_image`), fetched from
+  PrintOps `GET /printers/{id}/cover`; its timestamp updates when a new
+  print starts so clients know when to reload
+- HMS error sensor attributes: `code`, `description`, `severity`
+  (1=error, 2=warning, 3=notice) and `full_code` for each error
 - Hub device with a queue sensor (pending/printing counts)
 - Smart plugs as power binary sensors
 - Config flow (URL + API key), re-authentication when the key changes, options
@@ -26,7 +34,8 @@ Home Assistant via the PrintOps REST API — no MQTT broker required.
 
 ### API key scopes
 
-Reading needs the **read status** scope (`can_read_status`). The control
+Reading needs the **read status** scope (`can_read_status`); the cover image
+uses the same permission. The control
 services additionally need **control printer** (`can_control_printer`) and,
 for queue item start/cancel, **queue** (`can_queue`). Create the key in
 PrintOps under Settings → API keys.

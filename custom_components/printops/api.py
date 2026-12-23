@@ -60,6 +60,28 @@ class PrintOpsClient:
     async def _get(self, path: str) -> Any:
         return await self._request("GET", path)
 
+    async def _get_bytes(self, path: str) -> bytes | None:
+        """GET a binary resource (404 maps to None)."""
+        url = f"{self._base}{path}"
+        try:
+            async with self._session.request(
+                "GET", url, headers=self._headers, timeout=self._timeout
+            ) as resp:
+                if resp.status in (401, 403):
+                    raise PrintOpsAuthError(f"API key rejected ({resp.status})")
+                if resp.status == 404:
+                    return None
+                resp.raise_for_status()
+                return await resp.read()
+        except PrintOpsAuthError:
+            raise
+        except (TimeoutError, aiohttp.ClientError) as err:
+            raise PrintOpsConnectionError(f"Cannot reach PrintOps: {err}") from err
+
+    async def async_get_printer_cover(self, printer_id: int) -> bytes | None:
+        """Cover image of the current print (GET /printers/{id}/cover)."""
+        return await self._get_bytes(f"/printers/{printer_id}/cover")
+
     async def _post(self, path: str, params: dict | None = None) -> Any:
         return await self._request("POST", path, params=params)
 

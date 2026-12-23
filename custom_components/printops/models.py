@@ -37,6 +37,7 @@ class AmsTray:
     type: str | None
     color: str | None
     remain: int | None
+    sub_brand: str | None
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> AmsTray:
@@ -45,6 +46,7 @@ class AmsTray:
             type=data.get("tray_type"),
             color=data.get("tray_color"),
             remain=data.get("remain"),
+            sub_brand=data.get("tray_sub_brands"),
         )
 
 
@@ -93,6 +95,7 @@ class PrinterStatus:
     total_layers: int | None
     stage_name: str | None
     ams: list[AmsUnit]
+    vt_tray: list[AmsTray]
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> PrinterStatus:
@@ -115,6 +118,7 @@ class PrinterStatus:
             total_layers=data.get("total_layers"),
             stage_name=data.get("stg_cur_name"),
             ams=[AmsUnit.from_api(u) for u in data.get("ams") or []],
+            vt_tray=[AmsTray.from_api(t) for t in data.get("vt_tray") or []],
         )
 
 

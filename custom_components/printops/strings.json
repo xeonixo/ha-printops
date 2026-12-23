@@ -118,6 +118,12 @@
       "nozzle_target": {
         "name": "Nozzle target"
       },
+      "nozzle_2_temp": {
+        "name": "Nozzle 2 temperature"
+      },
+      "nozzle_2_target": {
+        "name": "Nozzle 2 target"
+      },
       "bed_temp": {
         "name": "Bed temperature"
       },
@@ -175,6 +181,11 @@
     "switch": {
       "chamber_light": {
         "name": "Chamber light"
+      }
+    },
+    "image": {
+      "cover": {
+        "name": "Cover image"
       }
     }
   }

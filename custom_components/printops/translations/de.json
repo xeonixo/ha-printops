@@ -118,6 +118,12 @@
       "nozzle_target": {
         "name": "Düsenziel"
       },
+      "nozzle_2_temp": {
+        "name": "Düse 2 Temperatur"
+      },
+      "nozzle_2_target": {
+        "name": "Düse 2 Ziel"
+      },
       "bed_temp": {
         "name": "Betttemperatur"
       },
@@ -175,6 +181,11 @@
     "switch": {
       "chamber_light": {
         "name": "Kammerlicht"
+      }
+    },
+    "image": {
+      "cover": {
+        "name": "Titelbild"
       }
     }
   }
