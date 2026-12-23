@@ -101,7 +101,9 @@ SPEC.md                → this file
 ## Out of Scope (Deferred)
 - Webhook-based push events instead of polling → superseded: the WebSocket
   (`/api/v1/ws`) now provides live updates with polling fallback.
-- Camera entity → deferred (needs a camera stream token).
+- Camera *stream* entity → deferred (needs a camera stream token); the
+  integration provides a snapshot image entity (`camera/snapshot`) and
+  camera activity binaries instead.
 - MQTT support inside the integration → stays in PrintOps' discovery layer.
 - Energy sensors from smart plugs → implemented (power, today/total kWh).
 - German translation → implemented in 0.2.0.
@@ -126,4 +128,23 @@ SPEC.md                → this file
 - `GET /api/v1/firmware/updates` → per-printer `update_available` with versions
 - `POST /api/v1/auth/ws-token` + `WS /api/v1/ws` → live `printer_status` push (websocket-connect permission)
 - Control (scope `can_control_printer`): `POST .../print/{pause,resume,stop}`, `chamber-light`, `print-speed`, `clear-plate`, `drying/{start,stop}`, `/smart-plugs/{id}/control`; queue (`can_queue`): `POST /queue/{id}/{start,cancel}`
+- 0.5.0 control additions (verified against PrintOps source):
+  `POST .../fan-speed?fan=part|aux|aux2|chamber&speed=0-100`,
+  `POST .../temperature/{nozzle|bed|chamber}?target=`,
+  `POST .../{connect,disconnect,refresh-status}`,
+  `POST .../select-extruder?extruder=0|1`,
+  `POST .../airduct-mode?mode=cooling|heating`,
+  `POST .../hms/clear`,
+  `GET .../print/objects` + `POST .../print/skip-objects?object_ids=`,
+  `POST /ams/{load,unload,unload-all}` + `POST /ams-backup?enabled=`
+  (AMS load/unload per printer route)
+- Camera: `GET .../camera/snapshot` (JPEG bytes) and
+  `GET .../camera/status` (`active`, `has_frames`, `seconds_since_frame`)
+- Statistics (`stats:read`): `GET /archives/stats` (print counts, print
+  time, filament, cost, energy totals) and
+  `GET /archives/energy-history?bucket=hour|day&date_from&tz` —
+  fetched on a slow cadence (~10 poll ticks) for the hub statistics and
+  energy-today sensors
+- WS events: `print_start` / `print_complete` (data includes `status`;
+  "failed" maps to the print-failed event)
 - 401/403 → invalid auth; connection errors → cannot connect.

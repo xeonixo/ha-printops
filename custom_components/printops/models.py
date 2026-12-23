@@ -106,8 +106,23 @@ class PrinterStatus:
     big_fan1_speed: int | None
     big_fan2_speed: int | None
     heatbreak_fan_speed: int | None
+    left_aux_fan_speed: int | None
     active_extruder: int | None
     tray_now: int | None
+    expected_tray: int | None
+    previous_tray: int | None
+    ams_filament_backup: bool | None
+    airduct_mode: str | None
+    ipcam: bool
+    wired_network: bool | None
+    next_pause: dict[str, Any] | None
+    queue_preheat: dict[str, Any] | None
+    control_connection: dict[str, Any] | None
+    nozzles: list[dict[str, Any]]
+    current_plate_id: int | None
+    current_archive_id: int | None
+    current_run_id: int | None
+    printable_objects_count: int
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> PrinterStatus:
@@ -139,6 +154,21 @@ class PrinterStatus:
             heatbreak_fan_speed=data.get("heatbreak_fan_speed"),
             active_extruder=data.get("active_extruder"),
             tray_now=data.get("tray_now"),
+            left_aux_fan_speed=data.get("left_aux_fan_speed"),
+            expected_tray=data.get("expected_tray"),
+            previous_tray=data.get("previous_tray"),
+            ams_filament_backup=data.get("ams_filament_backup"),
+            airduct_mode=data.get("airduct_mode"),
+            ipcam=bool(data.get("ipcam", False)),
+            wired_network=data.get("wired_network"),
+            next_pause=data.get("next_pause"),
+            queue_preheat=data.get("queue_preheat"),
+            control_connection=data.get("control_connection"),
+            nozzles=list(data.get("nozzles") or []),
+            current_plate_id=data.get("current_plate_id"),
+            current_archive_id=data.get("current_archive_id"),
+            current_run_id=data.get("current_run_id"),
+            printable_objects_count=data.get("printable_objects_count", 0),
         )
 
 
@@ -272,6 +302,9 @@ class PrintOpsData:
     plug_statuses: dict[int, PlugStatus] = field(default_factory=dict)
     maintenance: list[MaintenanceOverview] = field(default_factory=list)
     firmware: list[FirmwareUpdate] = field(default_factory=list)
+    stats: dict[str, Any] | None = None
+    energy_today: dict[str, Any] | None = None
+    camera_statuses: dict[int, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def pending_queue(self) -> list[QueueItem]:

@@ -73,8 +73,8 @@ class PrintOpsClient:
         except (TimeoutError, aiohttp.ClientError) as err:
             raise PrintOpsConnectionError(f"Cannot reach PrintOps: {err}") from err
 
-    async def _get(self, path: str) -> Any:
-        return await self._request("GET", path)
+    async def _get(self, path: str, params: dict | None = None) -> Any:
+        return await self._request("GET", path, params=params)
 
     async def _get_bytes(self, path: str) -> bytes | None:
         """GET a binary resource (404 maps to None)."""
@@ -210,6 +210,87 @@ class PrintOpsClient:
     async def async_get_firmware_updates(self) -> list[FirmwareUpdate]:
         data = await self._get("/firmware/updates")
         return [FirmwareUpdate.from_api(item) for data_key in ("updates",) for item in data.get(data_key) or []]
+
+    # --- Printer hardware control (scope can_control_printer) ---
+
+    async def async_set_nozzle_temperature(self, printer_id: int, target: int, nozzle: int = 0) -> None:
+        await self._post(
+            f"/printers/{printer_id}/temperature/nozzle",
+            params={"target": str(target), "nozzle": str(nozzle)},
+        )
+
+    async def async_set_bed_temperature(self, printer_id: int, target: int) -> None:
+        await self._post(f"/printers/{printer_id}/temperature/bed", params={"target": str(target)})
+
+    async def async_set_chamber_temperature(self, printer_id: int, target: int) -> None:
+        await self._post(f"/printers/{printer_id}/temperature/chamber", params={"target": str(target)})
+
+    async def async_set_fan_speed(self, printer_id: int, fan: str, speed: int) -> None:
+        if fan not in ("part", "aux", "aux2", "chamber"):
+            raise ValueError(f"Invalid fan: {fan}")
+        await self._post(f"/printers/{printer_id}/fan-speed", params={"fan": fan, "speed": str(speed)})
+
+    async def async_select_extruder(self, printer_id: int, extruder: int) -> None:
+        await self._post(f"/printers/{printer_id}/select-extruder", params={"extruder": str(extruder)})
+
+    async def async_set_airduct_mode(self, printer_id: int, mode: str) -> None:
+        await self._post(f"/printers/{printer_id}/airduct-mode", params={"mode": mode})
+
+    async def async_clear_hms_errors(self, printer_id: int) -> None:
+        await self._post(f"/printers/{printer_id}/hms/clear")
+
+    async def async_skip_objects(self, printer_id: int, object_ids: list[int]) -> None:
+        await self._post(
+            f"/printers/{printer_id}/print/skip-objects",
+            params=[("object_ids", str(object_id)) for object_id in object_ids],
+        )
+
+    async def async_ams_load(self, printer_id: int, tray_id: int) -> None:
+        await self._post(f"/printers/{printer_id}/ams/load", params={"tray_id": str(tray_id)})
+
+    async def async_ams_unload(self, printer_id: int, tray_id: int | None = None) -> None:
+        params = {"tray_id": str(tray_id)} if tray_id is not None else None
+        await self._post(f"/printers/{printer_id}/ams/unload", params=params)
+
+    async def async_ams_unload_all(self, printer_id: int, ams_id: int) -> None:
+        await self._post(f"/printers/{printer_id}/ams/unload-all", params={"ams_id": str(ams_id)})
+
+    async def async_set_ams_backup(self, printer_id: int, enabled: bool) -> None:
+        await self._post(
+            f"/printers/{printer_id}/ams-backup",
+            params={"enabled": "true" if enabled else "false"},
+        )
+
+    async def async_refresh_status(self, printer_id: int) -> None:
+        await self._post(f"/printers/{printer_id}/refresh-status")
+
+    async def async_connect_printer(self, printer_id: int) -> None:
+        await self._post(f"/printers/{printer_id}/connect")
+
+    async def async_disconnect_printer(self, printer_id: int) -> None:
+        await self._post(f"/printers/{printer_id}/disconnect")
+
+    async def async_get_camera_snapshot(self, printer_id: int) -> bytes | None:
+        return await self._get_bytes(f"/printers/{printer_id}/camera/snapshot")
+
+    async def async_get_camera_status(self, printer_id: int) -> dict:
+        return await self._get(f"/printers/{printer_id}/camera/status")
+
+    # --- Archives / statistics (scope stats:read / archives:read) ---
+
+    async def async_get_archive_stats(self) -> dict:
+        return await self._get("/archives/stats")
+
+    async def async_get_energy_history(
+        self, bucket: str = "day", date_from: str | None = None, tz: str | None = None
+    ) -> list[dict]:
+        params: dict[str, str] = {"bucket": bucket}
+        if date_from is not None:
+            params["date_from"] = date_from
+        if tz is not None:
+            params["tz"] = tz
+        return await self._get("/archives/energy-history", params=params)
+
 
     async def async_fetch_all(self) -> PrintOpsData:
         """Fetch printers, all printer statuses, queue and plugs in parallel."""

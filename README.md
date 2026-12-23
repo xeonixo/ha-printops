@@ -48,12 +48,33 @@ Home Assistant via the PrintOps REST API — no MQTT broker required.
 - Maintenance overview (due/warning counts) and a firmware-update
   binary sensor per printer, refreshed every ~5 minutes
 - Smart plugs as power binary sensors
+- Events for automations: print started, print completed, print failed,
+  printer error (new HMS error) and filament low (remaining drops below
+  20 %) — one event entity per printer, usable as automation triggers
+- Print control: pause/resume/stop, clear plate, clear HMS errors,
+  refresh status, connect and disconnect buttons
+- Target temperatures as number entities (nozzle, second nozzle, bed,
+  chamber) and controllable fans (part, auxiliary, second auxiliary,
+  chamber) — created only for what the printer reports
+- Active extruder select (dual-nozzle printers) and airduct-mode select
+  (cooling/heating, supported models)
+- AMS: filament backup switch, `ams_load`/`ams_unload`/`ams_unload_all`
+  services; `skip_objects` service to skip individual print objects
+  (the printable-objects sensor lists the available object IDs)
+- Additional status entities: next pause (layer/minutes), printable
+  objects, nozzle info, camera enabled, camera stream active, wired
+  network, preheating next job, local control available; camera snapshot
+  image entity (`image.*_camera_snapshot`)
+- PrintOps statistics on the hub device: total/successful/failed/cancelled
+  prints, total print time, total filament, total cost and energy today
+  (from the archives stats, refreshed slowly in the background)
 - Config flow (URL + API key), re-authentication when the key changes, options
   flow for the poll interval (default 30 s; only a fallback — status changes
   arrive via the PrintOps WebSocket within milliseconds)
 - Services for automations: `printops.pause_print`, `resume_print`,
   `stop_print`, `set_chamber_light`, `set_print_speed`, `start_queue_item`,
-  `cancel_queue_item`, `start_drying`, `stop_drying` (printer services
+  `cancel_queue_item`, `start_drying`, `stop_drying`, `ams_load`,
+  `ams_unload`, `ams_unload_all`, `skip_objects` (printer services
   target the printer device; drying services target the AMS device). With
   more than one PrintOps instance, `start_queue_item`/`cancel_queue_item`
   accept an optional device/entity target to select the instance
@@ -68,7 +89,9 @@ uses the same permission. WebSocket live updates additionally need the
 **websocket connect** permission — without it the integration falls back to
 30 s polling. The control
 services additionally need **control printer** (`can_control_printer`)
-and, for queue item start/cancel, **queue** (`can_queue`). Create the key in
+and, for queue item start/cancel, **queue** (`can_queue`). The statistics
+and energy-today sensors need **read stats** (`stats:read`); without it they
+stay unavailable. Create the key in
 PrintOps under Settings → API keys.
 
 If you prefer MQTT: PrintOps itself can publish Home Assistant MQTT discovery

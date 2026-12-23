@@ -172,3 +172,76 @@ stop_drying:
       selector:
         device:
           integration: printops
+
+ams_load:
+  name: Load filament
+  description: Loads filament into the printer from a slot (printer target, global tray id).
+  fields:
+    device_id:
+      name: "Printer"
+      description: The PrintOps printer to load filament into.
+      required: true
+      selector:
+        device:
+          integration: printops
+    tray_id:
+      name: "Tray ID"
+      description: Global tray id — ams_id*4 + slot (0-15), AMS HT 128-135, rack 28-36, 254/255 external spool.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: box
+
+ams_unload:
+  name: Unload filament
+  description: Unloads the currently loaded filament from the printer.
+  fields:
+    device_id:
+      name: "Printer"
+      description: The PrintOps printer to unload filament from.
+      required: true
+      selector:
+        device:
+          integration: printops
+    tray_id:
+      name: "Tray ID"
+      description: Optional tray id — only needed for AMS 3P printers.
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: box
+
+ams_unload_all:
+  name: Unload all hotends
+  description: Unloads all hotends of a rack AMS unit (H3C / AMS 3P).
+  fields:
+    device_id:
+      name: "AMS unit"
+      description: The PrintOps AMS unit to unload (select the AMS device, not the printer).
+      required: true
+      selector:
+        device:
+          integration: printops
+
+skip_objects:
+  name: Skip objects
+  description: Skips specific objects of the current print.
+  fields:
+    device_id:
+      name: "Printer"
+      description: The PrintOps printer whose current print to modify.
+      required: true
+      selector:
+        device:
+          integration: printops
+    object_ids:
+      name: "Object IDs"
+      description: The object IDs to skip (see the printable objects sensor).
+      required: true
+      selector:
+        object:
+          multiple: true

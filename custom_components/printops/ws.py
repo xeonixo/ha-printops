@@ -113,7 +113,18 @@ class PrintOpsWebSocket:
     @callback
     def _handle_message(self, message: dict[str, Any]) -> None:
         """Apply one WebSocket event to the coordinator data."""
-        if message.get("type") != "printer_status":
+        msg_type = message.get("type")
+        if msg_type in ("print_start", "print_complete"):
+            printer_id = message.get("printer_id")
+            if type(printer_id) is int and printer_id in self._coordinator.data.printers:
+                data = dict(message.get("data") or {})
+                if msg_type == "print_start":
+                    self._coordinator.async_dispatch_event(printer_id, "print_started", data)
+                else:
+                    event = "print_failed" if str(data.get("status", "")).lower() == "failed" else "print_completed"
+                    self._coordinator.async_dispatch_event(printer_id, event, data)
+            return
+        if msg_type != "printer_status":
             return
         printer_id = message.get("printer_id")
         if type(printer_id) is not int:
@@ -123,8 +134,12 @@ class PrintOpsWebSocket:
             return
         payload = dict(message.get("data") or {})
         payload.setdefault("id", printer_id)
+        new_status = PrinterStatus.from_api(payload)
+        old_status = data.statuses.get(printer_id)
+        if old_status is not None:
+            self._coordinator.async_dispatch_status_events(printer_id, old_status, new_status)
         statuses = dict(data.statuses)
-        statuses[printer_id] = PrinterStatus.from_api(payload)
+        statuses[printer_id] = new_status
         self._coordinator.async_set_updated_data(
             PrintOpsData(
                 printers=data.printers,
@@ -134,5 +149,8 @@ class PrintOpsWebSocket:
                 plug_statuses=data.plug_statuses,
                 maintenance=data.maintenance,
                 firmware=data.firmware,
+                stats=data.stats,
+                energy_today=data.energy_today,
+                camera_statuses=data.camera_statuses,
             )
         )

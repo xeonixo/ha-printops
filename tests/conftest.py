@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import re
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -54,6 +55,29 @@ STATUS_PAYLOAD = {
     "heatbreak_fan_speed": 80,
     "active_extruder": 1,
     "tray_now": 4,
+    "expected_tray": 5,
+    "previous_tray": 4,
+    "ams_filament_backup": True,
+    "airduct_mode": "cooling",
+    "ipcam": True,
+    "wired_network": False,
+    "next_pause": {"layer": 200, "minutes": 30},
+    "queue_preheat": None,
+    "control_connection": {
+        "local_status_available": True,
+        "local_control_available": True,
+        "developer_lan": None,
+        "cloud_configured": False,
+        "active_control_path": "local",
+    },
+    "nozzles": [
+        {"nozzle_type": "stainless_steel", "nozzle_diameter": "0.4"},
+        {"nozzle_type": "stainless_steel", "nozzle_diameter": "0.4"},
+    ],
+    "current_plate_id": 1,
+    "current_archive_id": 77,
+    "current_run_id": 88,
+    "printable_objects_count": 3,
     "hms_errors": [
         {
             "code": "0x4000",
@@ -184,6 +208,34 @@ FIRMWARE_PAYLOAD = {
     ],
     "updates_available": 1,
 }
+
+ARCHIVE_STATS_PAYLOAD = {
+    "total_prints": 42,
+    "successful_prints": 40,
+    "failed_prints": 2,
+    "cancelled_prints": 1,
+    "unconfirmed_prints": 3,
+    "total_print_time_hours": 123.4,
+    "total_filament_grams": 12500,
+    "total_cost": 12.34,
+    "prints_by_filament_type": {"PLA": 40},
+    "prints_by_printer": {"X1C": 42},
+    "total_energy_kwh": 98.7,
+    "total_energy_cost": 30.5,
+}
+
+ENERGY_HISTORY_PAYLOAD = [
+    {
+        "bucket_start": "2026-12-23T00:00:00",
+        "energy_kwh": 1.5,
+        "energy_cost": 0.45,
+        "source": "smart_plug_snapshots",
+        "sample_count": 30,
+    },
+]
+
+CAMERA_STATUS_PAYLOAD = {"active": True, "has_frames": True, "seconds_since_frame": 4.2, "stream_uptime": 120}
+CAMERA_SNAPSHOT_BYTES = b"camera-snapshot-jpeg"
 
 HEALTH_PAYLOAD = {"status": "ok"}
 
@@ -332,7 +384,24 @@ def mock_api():
                         f"{api}/printers/{pid}/drying/stop?ams_id={ams_id}",
                         payload={"status": "drying_stopped"},
                     )
+                    mocked.post(
+                        f"{api}/printers/{pid}/ams/unload-all?ams_id={ams_id}",
+                        payload={"success": True},
+                    )
             mocked.get(f"{api}/maintenance/overview", payload=MAINTENANCE_PAYLOAD)
             mocked.get(f"{api}/firmware/updates", payload=FIRMWARE_PAYLOAD)
+            mocked.get(f"{api}/archives/stats", payload=ARCHIVE_STATS_PAYLOAD)
+            mocked.get(
+                re.compile(rf"{re.escape(api)}/archives/energy-history.*"),
+                payload=ENERGY_HISTORY_PAYLOAD,
+            )
+            for printer in printers_payload:
+                pid = printer["id"]
+                mocked.get(f"{api}/printers/{pid}/camera/status", payload=CAMERA_STATUS_PAYLOAD)
+                mocked.get(
+                    f"{api}/printers/{pid}/camera/snapshot",
+                    body=CAMERA_SNAPSHOT_BYTES,
+                    content_type="image/jpeg",
+                )
 
         yield _register

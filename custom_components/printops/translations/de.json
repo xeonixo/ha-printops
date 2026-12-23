@@ -133,6 +133,58 @@
           "description": "Die PrintOps-AMS-Einheit (das AMS-Gerät auswählen, nicht den Drucker)."
         }
       }
+    },
+    "ams_load": {
+      "name": "Filament laden",
+      "description": "Lädt Filament aus einem Slot in den Drucker.",
+      "fields": {
+        "device_id": {
+          "name": "Drucker",
+          "description": "Der Drucker, in den Filament geladen wird."
+        },
+        "tray_id": {
+          "name": "Tray-ID",
+          "description": "Globale Tray-ID — ams_id*4 + Slot (0-15), AMS HT 128-135, Rack 28-36, 254/255 externe Spule."
+        }
+      }
+    },
+    "ams_unload": {
+      "name": "Filament entladen",
+      "description": "Entlädt das aktuell geladene Filament aus dem Drucker.",
+      "fields": {
+        "device_id": {
+          "name": "Drucker",
+          "description": "Der Drucker, aus dem Filament entladen wird."
+        },
+        "tray_id": {
+          "name": "Tray-ID",
+          "description": "Optionale Tray-ID — nur für AMS-3P-Drucker nötig."
+        }
+      }
+    },
+    "ams_unload_all": {
+      "name": "Alle Hotends entladen",
+      "description": "Entlädt alle Hotends einer Rack-AMS-Einheit (H3C / AMS 3P).",
+      "fields": {
+        "device_id": {
+          "name": "AMS-Einheit",
+          "description": "Die PrintOps-AMS-Einheit (das AMS-Gerät auswählen, nicht den Drucker)."
+        }
+      }
+    },
+    "skip_objects": {
+      "name": "Objekte überspringen",
+      "description": "Überspringt bestimmte Objekte des laufenden Drucks.",
+      "fields": {
+        "device_id": {
+          "name": "Drucker",
+          "description": "Der Drucker, dessen laufender Druck geändert wird."
+        },
+        "object_ids": {
+          "name": "Objekt-IDs",
+          "description": "Die zu überspringenden Objekt-IDs (siehe Sensor „Druckbare Objekte“)."
+        }
+      }
     }
   },
   "entity": {
@@ -238,6 +290,42 @@
       },
       "plug_energy_total": {
         "name": "Energie gesamt"
+      },
+      "next_pause": {
+        "name": "Nächste Pause"
+      },
+      "printable_objects": {
+        "name": "Druckbare Objekte"
+      },
+      "left_aux_fan_speed": {
+        "name": "Zweiter Zusatzlüfter"
+      },
+      "nozzle_info": {
+        "name": "Düse"
+      },
+      "stats_total_prints": {
+        "name": "Drucke gesamt"
+      },
+      "stats_successful_prints": {
+        "name": "Erfolgreiche Drucke"
+      },
+      "stats_failed_prints": {
+        "name": "Fehlgeschlagene Drucke"
+      },
+      "stats_print_time": {
+        "name": "Druckzeit gesamt"
+      },
+      "stats_filament_used": {
+        "name": "Filament verbraucht"
+      },
+      "stats_energy": {
+        "name": "Energie gesamt"
+      },
+      "stats_cost": {
+        "name": "Druckkosten"
+      },
+      "energy_today": {
+        "name": "Energie heute"
       }
     },
     "binary_sensor": {
@@ -267,6 +355,21 @@
       },
       "firmware_update": {
         "name": "Firmware-Update"
+      },
+      "camera_enabled": {
+        "name": "Kamera aktiv"
+      },
+      "wired_network": {
+        "name": "Ethernet"
+      },
+      "queue_preheat": {
+        "name": "Vorheizen des nächsten Auftrags"
+      },
+      "local_control": {
+        "name": "Lokale Steuerung verfügbar"
+      },
+      "camera_stream_active": {
+        "name": "Kamerastream aktiv"
       }
     },
     "switch": {
@@ -275,21 +378,99 @@
       },
       "plug_switch": {
         "name": "Steckdose"
+      },
+      "ams_filament_backup": {
+        "name": "AMS-Filament-Backup"
       }
     },
     "image": {
       "cover": {
         "name": "Titelbild"
+      },
+      "camera_snapshot": {
+        "name": "Kamera-Snapshot"
       }
     },
     "button": {
       "clear_plate": {
         "name": "Druckbett freigeben"
+      },
+      "pause_print_button": {
+        "name": "Druck pausieren"
+      },
+      "resume_print_button": {
+        "name": "Druck fortsetzen"
+      },
+      "stop_print_button": {
+        "name": "Druck stoppen"
+      },
+      "clear_hms_errors": {
+        "name": "Fehler löschen"
+      },
+      "refresh_status": {
+        "name": "Status aktualisieren"
+      },
+      "connect_printer": {
+        "name": "Drucker verbinden"
+      },
+      "disconnect_printer": {
+        "name": "Drucker trennen"
       }
     },
     "select": {
       "print_speed": {
         "name": "Druckgeschwindigkeit"
+      },
+      "active_nozzle_select": {
+        "name": "Aktive Düse"
+      },
+      "airduct_mode": {
+        "name": "Airduct-Modus"
+      }
+    },
+    "number": {
+      "nozzle_target_number": {
+        "name": "Düsen-Zieltemperatur"
+      },
+      "nozzle_2_target_number": {
+        "name": "Düse-2-Zieltemperatur"
+      },
+      "bed_target_number": {
+        "name": "Bett-Zieltemperatur"
+      },
+      "chamber_target_number": {
+        "name": "Kammer-Zieltemperatur"
+      }
+    },
+    "fan": {
+      "part_fan": {
+        "name": "Bauteillüfter"
+      },
+      "auxiliary_fan": {
+        "name": "Zusatzlüfter"
+      },
+      "auxiliary_fan_2": {
+        "name": "Zweiter Zusatzlüfter"
+      },
+      "chamber_fan": {
+        "name": "Kammerlüfter"
+      }
+    },
+    "event": {
+      "print_started": {
+        "name": "Druck gestartet"
+      },
+      "print_completed": {
+        "name": "Druck abgeschlossen"
+      },
+      "print_failed": {
+        "name": "Druck fehlgeschlagen"
+      },
+      "printer_error": {
+        "name": "Druckerfehler"
+      },
+      "filament_low": {
+        "name": "Filament fast leer"
       }
     }
   }

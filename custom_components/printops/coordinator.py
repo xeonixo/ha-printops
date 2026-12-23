@@ -4,20 +4,24 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_SCAN_INTERVAL
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import PrintOpsAuthError, PrintOpsClient, PrintOpsConnectionError, PrintOpsError
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
-from .models import PrintOpsData
+from .models import PrinterStatus, PrintOpsData
 
 _LOGGER = logging.getLogger(__name__)
 
 MAINTENANCE_REFRESH_INTERVAL = 10
+EVENT_SIGNAL = f"{DOMAIN}_event"
+FILAMENT_LOW_REMAIN = 20
 
 
 class PrintOpsDataUpdateCoordinator(DataUpdateCoordinator[PrintOpsData]):
@@ -60,10 +64,121 @@ class PrintOpsDataUpdateCoordinator(DataUpdateCoordinator[PrintOpsData]):
             data.firmware = await self._async_fetch_quietly(
                 "firmware updates", self.client.async_get_firmware_updates
             )
+            data.stats = await self._async_fetch_dict_quietly("print statistics", self.client.async_get_archive_stats)
+            data.energy_today = await self._async_fetch_energy_today()
+            data.camera_statuses = await self._async_fetch_camera_statuses(data.printers)
         else:
-            data.maintenance = self.data.maintenance if self.data else []
-            data.firmware = self.data.firmware if self.data else []
+            previous = self.data
+            data.maintenance = previous.maintenance if previous else []
+            data.firmware = previous.firmware if previous else []
+            data.stats = previous.stats if previous else None
+            data.energy_today = previous.energy_today if previous else None
+            data.camera_statuses = previous.camera_statuses if previous else {}
+
+        if self.data is not None:
+            for printer_id, new_status in data.statuses.items():
+                old_status = self.data.statuses.get(printer_id)
+                if old_status is not None:
+                    self.async_dispatch_status_events(printer_id, old_status, new_status)
         return data
+
+    def _tray_remain(self, status: PrinterStatus, unit_id: int | None, tray_id: int) -> int | None:
+        """Find a tray's remaining percentage (unit_id None = external spool)."""
+        if status is None:
+            return None
+        if unit_id is None:
+            trays = status.vt_tray
+        else:
+            unit = next((u for u in status.ams if u.id == unit_id), None)
+            trays = unit.trays if unit else []
+        tray = next((t for t in trays if t.id == tray_id), None)
+        return tray.remain if tray else None
+
+    def _detect_status_events(self, old: PrinterStatus, new: PrinterStatus) -> list[tuple[str, dict]]:
+        """Derive printer_error and filament_low events from a status transition."""
+        events: list[tuple[str, dict]] = []
+        if len(new.hms_errors) > len(old.hms_errors):
+            error = new.hms_errors[-1]
+            events.append(
+                (
+                    "printer_error",
+                    {key: error.get(key) for key in ("code", "description", "severity", "full_code")},
+                )
+            )
+        for unit in new.ams:
+            for tray in unit.trays:
+                old_remain = self._tray_remain(old, unit.id, tray.id)
+                if (
+                    tray.remain is not None
+                    and 0 < tray.remain < FILAMENT_LOW_REMAIN
+                    and (old_remain is None or old_remain >= FILAMENT_LOW_REMAIN)
+                ):
+                    events.append(
+                        ("filament_low", {"ams_id": unit.id, "tray_id": tray.id, "remaining": tray.remain})
+                    )
+        for tray in new.vt_tray:
+            old_remain = self._tray_remain(old, None, tray.id)
+            if (
+                tray.remain is not None
+                and 0 < tray.remain < FILAMENT_LOW_REMAIN
+                and (old_remain is None or old_remain >= FILAMENT_LOW_REMAIN)
+            ):
+                events.append(("filament_low", {"ams_id": None, "tray_id": tray.id, "remaining": tray.remain}))
+        return events
+
+    @callback
+    def async_dispatch_status_events(
+        self, printer_id: int, old: PrinterStatus, new: PrinterStatus
+    ) -> None:
+        """Fire transition-derived events (printer error, filament low)."""
+        for event_type, data in self._detect_status_events(old, new):
+            async_dispatcher_send(
+                self.hass,
+                EVENT_SIGNAL,
+                {"printer_id": printer_id, "event_type": event_type, "data": data},
+            )
+
+    @callback
+    def async_dispatch_event(self, printer_id: int, event_type: str, data: dict) -> None:
+        """Fire a single event (e.g. a WebSocket print event)."""
+        async_dispatcher_send(
+            self.hass, EVENT_SIGNAL, {"printer_id": printer_id, "event_type": event_type, "data": data}
+        )
+
+    async def _async_fetch_energy_today(self) -> dict | None:
+        """Today's smart-plug energy (kWh + cost) from the archives energy history."""
+        from datetime import date as _date
+
+        try:
+            points = await self.client.async_get_energy_history(
+                bucket="day", date_from=_date.today().isoformat(), tz=str(self.hass.config.time_zone)
+            )
+        except PrintOpsError as err:
+            _LOGGER.debug("Skipping energy history: %s", err)
+            return None
+        if not points:
+            return None
+        latest = points[-1]
+        return {"kwh": latest.get("energy_kwh", 0.0), "cost": latest.get("energy_cost", 0.0)}
+
+    async def _async_fetch_camera_statuses(self, printers: dict[int, Any]) -> dict[int, dict]:
+        statuses: dict[int, dict] = {}
+        for printer_id in printers:
+            try:
+                statuses[printer_id] = await self.client.async_get_camera_status(printer_id)
+            except PrintOpsError as err:
+                _LOGGER.debug("Skipping camera status for printer %s: %s", printer_id, err)
+        return statuses
+
+    async def _async_fetch_dict_quietly(self, what: str, fetch) -> dict | None:
+        """Like _async_fetch_quietly but for a single dict resource."""
+        try:
+            return await fetch()
+        except PrintOpsAuthError as err:
+            _LOGGER.debug("Skipping %s: API key rejected (%s)", what, err)
+        except PrintOpsError as err:
+            _LOGGER.debug("Skipping %s: %s", what, err)
+        return None
 
     async def _async_fetch_quietly(self, what: str, fetch) -> list:
         """Fetch a slowly-changing resource; failures degrade to empty data."""

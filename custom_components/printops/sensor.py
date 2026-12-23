@@ -17,6 +17,7 @@ from homeassistant.const import (
     PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     UnitOfEnergy,
+    UnitOfMass,
     UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
@@ -88,6 +89,11 @@ PRINTER_SENSORS: tuple[PrintOpsSensorDescription, ...] = (
         translation_key="current_print",
         icon="mdi:file-document-outline",
         value_fn=lambda s: s.subtask_name or s.gcode_file,
+        attrs_fn=lambda s: {
+            "plate_id": s.current_plate_id,
+            "archive_id": s.current_archive_id,
+            "run_id": s.current_run_id,
+        },
     ),
     PrintOpsSensorDescription(
         key="nozzle_temp",
@@ -155,6 +161,33 @@ PRINTER_SENSORS: tuple[PrintOpsSensorDescription, ...] = (
         icon="mdi:alpha-s-circle-outline",
         value_fn=lambda s: s.tray_now,
         available_fn=lambda s: s.tray_now is not None,
+        attrs_fn=lambda s: {"expected_tray": s.expected_tray, "previous_tray": s.previous_tray},
+    ),
+    PrintOpsSensorDescription(
+        key="next_pause",
+        translation_key="next_pause",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        icon="mdi:timer-sand",
+        value_fn=lambda s: (s.next_pause or {}).get("minutes"),
+        available_fn=lambda s: bool(s.next_pause),
+        attrs_fn=lambda s: {"layer": (s.next_pause or {}).get("layer")},
+    ),
+    PrintOpsSensorDescription(
+        key="printable_objects",
+        translation_key="printable_objects",
+        icon="mdi:cube-outline",
+        value_fn=lambda s: s.printable_objects_count or None,
+        available_fn=lambda s: bool(s.printable_objects_count),
+    ),
+    PrintOpsSensorDescription(
+        key="left_aux_fan_speed",
+        translation_key="left_aux_fan_speed",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:fan",
+        value_fn=lambda s: s.left_aux_fan_speed,
+        available_fn=lambda s: s.left_aux_fan_speed is not None,
     ),
     PrintOpsSensorDescription(
         key="cooling_fan_speed",
@@ -343,6 +376,115 @@ class PrintOpsNextQueueSensor(PrintOpsHubEntity, SensorEntity):
             "printer_id": item.printer_id,
             "status": item.status,
         }
+
+
+class PrintOpsNozzleSensor(PrintOpsPrinterEntity, SensorEntity):
+    """Static info sensor for one nozzle (type and diameter)."""
+
+    def __init__(
+        self,
+        coordinator: PrintOpsDataUpdateCoordinator,
+        printer_id: int,
+        nozzle_index: int,
+    ) -> None:
+        super().__init__(coordinator, printer_id)
+        self._nozzle_index = nozzle_index
+        self._attr_translation_key = "nozzle_info"
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_nozzle_{nozzle_index}"
+        self._attr_name = f"Nozzle {nozzle_index + 1}"
+        self._attr_icon = "mdi:printer-3d-nozzle"
+
+    @property
+    def native_value(self) -> Any:
+        status = self.status
+        if status is None or self._nozzle_index >= len(status.nozzles):
+            return None
+        return status.nozzles[self._nozzle_index].get("nozzle_type") or "unknown"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        status = self.status
+        if status is None or self._nozzle_index >= len(status.nozzles):
+            return {}
+        nozzle = status.nozzles[self._nozzle_index]
+        return {"diameter": nozzle.get("nozzle_diameter")}
+
+    @property
+    def available(self) -> bool:
+        status = self.status
+        return super().available and status is not None and self._nozzle_index < len(status.nozzles)
+
+
+class PrintOpsStatsSensor(PrintOpsHubEntity, SensorEntity):
+    """One aggregated statistic from GET /archives/stats (all time)."""
+
+    def __init__(
+        self,
+        coordinator: PrintOpsDataUpdateCoordinator,
+        translation_key: str,
+        value_fn,
+        attrs_fn=None,
+        device_class: SensorDeviceClass | None = None,
+        unit: str | None = None,
+    ) -> None:
+        super().__init__(coordinator)
+        self._attr_translation_key = translation_key
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{translation_key}"
+        self._value_fn = value_fn
+        self._attrs_fn = attrs_fn
+        if device_class is not None:
+            self._attr_device_class = device_class
+        if unit is not None:
+            self._attr_native_unit_of_measurement = unit
+
+    @property
+    def native_value(self) -> Any:
+        stats = self.coordinator.data.stats
+        if stats is None:
+            return None
+        return self._value_fn(stats)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        stats = self.coordinator.data.stats
+        if stats is None or self._attrs_fn is None:
+            return {}
+        return self._attrs_fn(stats)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.data.stats is not None
+
+
+class PrintOpsEnergyTodaySensor(PrintOpsHubEntity, SensorEntity):
+    """Smart-plug energy consumed today (kWh) with cost attribute."""
+
+    _attr_translation_key = "energy_today"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    def __init__(self, coordinator: PrintOpsDataUpdateCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_energy_today"
+
+    @property
+    def native_value(self) -> Any:
+        today = self.coordinator.data.energy_today
+        if today is None:
+            return None
+        return today.get("kwh")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        today = self.coordinator.data.energy_today
+        if today is None:
+            return {}
+        return {"cost": today.get("cost")}
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.data.energy_today is not None
 
 
 class PrintOpsMaintenanceSensor(PrintOpsPrinterEntity, SensorEntity):
@@ -608,8 +750,22 @@ MAINTENANCE_SENSORS: tuple[PrintOpsMaintenanceDescription, ...] = (
     ),
 )
 
-PLUG_ENERGY_SENSORS: tuple[SensorEntityDescription, ...] = (
-    SensorEntityDescription(
+STATS_SENSORS: tuple[tuple[str, Any, Any, Any, str | None], ...] = (
+    ("stats_total_prints", lambda s: s.get("total_prints"), lambda s: {
+        "cancelled": s.get("cancelled_prints"),
+        "unconfirmed": s.get("unconfirmed_prints"),
+    }, None, None),
+    ("stats_successful_prints", lambda s: s.get("successful_prints"), None, None, None),
+    ("stats_failed_prints", lambda s: s.get("failed_prints"), None, None, None),
+    ("stats_print_time", lambda s: s.get("total_print_time_hours"), None, SensorDeviceClass.DURATION, UnitOfTime.HOURS),
+    ("stats_filament_used", lambda s: (s.get("total_filament_grams") or 0) / 1000, None, None, UnitOfMass.KILOGRAMS),
+    ("stats_energy", lambda s: s.get("total_energy_kwh"), lambda s: {"cost": s.get("total_energy_cost")},
+     SensorDeviceClass.ENERGY, UnitOfEnergy.KILO_WATT_HOUR),
+    ("stats_cost", lambda s: s.get("total_cost"), None, None, "EUR"),
+)
+
+
+PLUG_ENERGY_SENSORS: tuple[SensorEntityDescription, ...] = (    SensorEntityDescription(
         key="plug_energy_today",
         translation_key="plug_energy_today",
         device_class=SensorDeviceClass.ENERGY,
@@ -674,6 +830,11 @@ async def async_setup_entry(
                         f"{printer_id}_external_spool_{spool_index}",
                         partial(PrintOpsExternalSpoolSensor, coordinator, printer_id, spool_index),
                     )
+                for nozzle_index in range(len(status.nozzles)):
+                    _add_sensor(
+                        f"{printer_id}_nozzle_{nozzle_index}",
+                        partial(PrintOpsNozzleSensor, coordinator, printer_id, nozzle_index),
+                    )
             for unit in status.ams if status else []:
                 for description in AMS_SENSORS:
                     _add_sensor(
@@ -695,6 +856,18 @@ async def async_setup_entry(
                     f"plug_{plug.id}_{description.key}",
                     partial(PrintOpsPlugEnergySensor, coordinator, plug.id, description),
                 )
+
+        for translation_key, value_fn, attrs_fn, device_class, unit in STATS_SENSORS:
+            _add_sensor(
+                translation_key,
+                partial(
+                    PrintOpsStatsSensor, coordinator, translation_key, value_fn, attrs_fn, device_class, unit
+                ),
+            )
+        _add_sensor(
+            "energy_today",
+            partial(PrintOpsEnergyTodaySensor, coordinator),
+        )
         if new:
             async_add_entities(new)
 

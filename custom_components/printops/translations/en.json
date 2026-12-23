@@ -133,6 +133,58 @@
           "description": "The PrintOps AMS unit to stop drying (select the AMS device, not the printer)."
         }
       }
+    },
+    "ams_load": {
+      "name": "Load filament",
+      "description": "Loads filament into the printer from a slot.",
+      "fields": {
+        "device_id": {
+          "name": "Printer",
+          "description": "The PrintOps printer to load filament into."
+        },
+        "tray_id": {
+          "name": "Tray ID",
+          "description": "Global tray id — ams_id*4 + slot (0-15), AMS HT 128-135, rack 28-36, 254/255 external spool."
+        }
+      }
+    },
+    "ams_unload": {
+      "name": "Unload filament",
+      "description": "Unloads the currently loaded filament from the printer.",
+      "fields": {
+        "device_id": {
+          "name": "Printer",
+          "description": "The PrintOps printer to unload filament from."
+        },
+        "tray_id": {
+          "name": "Tray ID",
+          "description": "Optional tray id — only needed for AMS 3P printers."
+        }
+      }
+    },
+    "ams_unload_all": {
+      "name": "Unload all hotends",
+      "description": "Unloads all hotends of a rack AMS unit (H3C / AMS 3P).",
+      "fields": {
+        "device_id": {
+          "name": "AMS unit",
+          "description": "The PrintOps AMS unit to unload (select the AMS device, not the printer)."
+        }
+      }
+    },
+    "skip_objects": {
+      "name": "Skip objects",
+      "description": "Skips specific objects of the current print.",
+      "fields": {
+        "device_id": {
+          "name": "Printer",
+          "description": "The PrintOps printer whose current print to modify."
+        },
+        "object_ids": {
+          "name": "Object IDs",
+          "description": "The object IDs to skip (see the printable objects sensor)."
+        }
+      }
     }
   },
   "entity": {
@@ -238,6 +290,42 @@
       },
       "plug_energy_total": {
         "name": "Energy total"
+      },
+      "next_pause": {
+        "name": "Next pause"
+      },
+      "printable_objects": {
+        "name": "Printable objects"
+      },
+      "left_aux_fan_speed": {
+        "name": "Second auxiliary fan speed"
+      },
+      "nozzle_info": {
+        "name": "Nozzle"
+      },
+      "stats_total_prints": {
+        "name": "Total prints"
+      },
+      "stats_successful_prints": {
+        "name": "Successful prints"
+      },
+      "stats_failed_prints": {
+        "name": "Failed prints"
+      },
+      "stats_print_time": {
+        "name": "Total print time"
+      },
+      "stats_filament_used": {
+        "name": "Filament used"
+      },
+      "stats_energy": {
+        "name": "Total energy"
+      },
+      "stats_cost": {
+        "name": "Print cost"
+      },
+      "energy_today": {
+        "name": "Energy today"
       }
     },
     "binary_sensor": {
@@ -267,6 +355,21 @@
       },
       "firmware_update": {
         "name": "Firmware update"
+      },
+      "camera_enabled": {
+        "name": "Camera enabled"
+      },
+      "wired_network": {
+        "name": "Ethernet"
+      },
+      "queue_preheat": {
+        "name": "Preheating next job"
+      },
+      "local_control": {
+        "name": "Local control available"
+      },
+      "camera_stream_active": {
+        "name": "Camera stream active"
       }
     },
     "switch": {
@@ -275,21 +378,99 @@
       },
       "plug_switch": {
         "name": "Power switch"
+      },
+      "ams_filament_backup": {
+        "name": "AMS filament backup"
       }
     },
     "image": {
       "cover": {
         "name": "Cover image"
+      },
+      "camera_snapshot": {
+        "name": "Camera snapshot"
       }
     },
     "button": {
       "clear_plate": {
         "name": "Clear plate"
+      },
+      "pause_print_button": {
+        "name": "Pause print"
+      },
+      "resume_print_button": {
+        "name": "Resume print"
+      },
+      "stop_print_button": {
+        "name": "Stop print"
+      },
+      "clear_hms_errors": {
+        "name": "Clear errors"
+      },
+      "refresh_status": {
+        "name": "Refresh status"
+      },
+      "connect_printer": {
+        "name": "Connect printer"
+      },
+      "disconnect_printer": {
+        "name": "Disconnect printer"
       }
     },
     "select": {
       "print_speed": {
         "name": "Print speed"
+      },
+      "active_nozzle_select": {
+        "name": "Active nozzle"
+      },
+      "airduct_mode": {
+        "name": "Airduct mode"
+      }
+    },
+    "number": {
+      "nozzle_target_number": {
+        "name": "Nozzle target"
+      },
+      "nozzle_2_target_number": {
+        "name": "Nozzle 2 target"
+      },
+      "bed_target_number": {
+        "name": "Bed target"
+      },
+      "chamber_target_number": {
+        "name": "Chamber target"
+      }
+    },
+    "fan": {
+      "part_fan": {
+        "name": "Part fan"
+      },
+      "auxiliary_fan": {
+        "name": "Auxiliary fan"
+      },
+      "auxiliary_fan_2": {
+        "name": "Second auxiliary fan"
+      },
+      "chamber_fan": {
+        "name": "Chamber fan"
+      }
+    },
+    "event": {
+      "print_started": {
+        "name": "Print started"
+      },
+      "print_completed": {
+        "name": "Print completed"
+      },
+      "print_failed": {
+        "name": "Print failed"
+      },
+      "printer_error": {
+        "name": "Printer error"
+      },
+      "filament_low": {
+        "name": "Filament low"
       }
     }
   }

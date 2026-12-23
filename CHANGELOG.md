@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.5.0] - 2026-12-23
+
+### Added
+- Five event entities per printer: print started, print completed and
+  print failed (WebSocket `print_start`/`print_complete`), printer error
+  (HMS error transitions) and filament low (remaining filament drops
+  below 20 %)
+- Print control: pause, resume, stop, clear plate, clear errors (HMS),
+  refresh status, connect and disconnect buttons
+- Target-temperature number entities for nozzle, second nozzle, bed and
+  chamber (chamber only when the printer supports a chamber heater)
+- Controllable fan entities for part, auxiliary, second auxiliary and
+  chamber fans (created when the printer reports them)
+- Active-extruder select (dual-nozzle printers) and airduct-mode select
+  (cooling/heating, supported models only)
+- AMS filament backup switch; `ams_load`, `ams_unload` and
+  `ams_unload_all` services targeting a printer or AMS device;
+  `skip_objects` service to skip individual print objects
+  (`GET /print/objects` provides the printable object IDs as
+  attributes of the printable-objects sensor)
+- New status sensors: next pause (layer and minutes), printable objects,
+  left auxiliary fan speed and nozzle info; new binary sensors:
+  camera enabled, camera stream active, wired network, preheating next
+  job, local control available, queue preheat
+- Current-print attributes plate/archive/run IDs; active-tray sensors
+  expose expected/previous tray attributes
+- Hub statistics sensors from `GET /archives/stats`: total, successful,
+  failed and cancelled prints, total print time, total filament and
+  total cost — plus an energy-today sensor from the energy history
+  (fetched on a slow cadence, ~every 10 poll intervals)
+- Camera snapshot image entity (`GET /camera/snapshot`) and camera
+  activity binary sensors from `GET /camera/status`
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

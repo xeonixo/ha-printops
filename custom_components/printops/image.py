@@ -55,6 +55,32 @@ class PrintOpsCoverImage(PrintOpsPrinterEntity, ImageEntity):
             return None
 
 
+class PrintOpsCameraImage(PrintOpsPrinterEntity, ImageEntity):
+    """Live snapshot of the printer camera, refreshed with every poll."""
+
+    def __init__(self, coordinator: PrintOpsDataUpdateCoordinator, printer_id: int) -> None:
+        PrintOpsPrinterEntity.__init__(self, coordinator, printer_id)
+        ImageEntity.__init__(self, coordinator.hass)
+        self._printer_id = printer_id
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_camera_snapshot"
+        self._attr_translation_key = "camera_snapshot"
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        # Each refresh may carry a new frame; bump the timestamp so clients reload.
+        self._attr_image_last_updated = dt_util.utcnow()
+        super()._handle_coordinator_update()
+
+    async def async_image(self) -> bytes | None:
+        if self.status is None or not self.status.ipcam:
+            return None
+        try:
+            return await self.coordinator.client.async_get_camera_snapshot(self._printer_id)
+        except PrintOpsError as err:
+            _LOGGER.debug("Camera snapshot unavailable for printer %s: %s", self._printer_id, err)
+            return None
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: PrintOpsConfigEntry,
@@ -71,6 +97,7 @@ async def async_setup_entry(
             if printer_id not in known_printers:
                 known_printers.add(printer_id)
                 new.append(PrintOpsCoverImage(coordinator, printer_id))
+                new.append(PrintOpsCameraImage(coordinator, printer_id))
         if new:
             async_add_entities(new)
 

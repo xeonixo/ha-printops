@@ -16,6 +16,39 @@ from .coordinator import PrintOpsDataUpdateCoordinator
 from .entity import PrintOpsPlugEntity, PrintOpsPrinterEntity
 
 
+class PrintOpsAmsBackupSwitch(PrintOpsPrinterEntity, SwitchEntity):
+    """AMS Filament Backup: auto-switch to a backup spool on runout."""
+
+    _attr_translation_key = "ams_filament_backup"
+    _attr_icon = "mdi:swap-vertical"
+
+    def __init__(self, coordinator: PrintOpsDataUpdateCoordinator, printer_id: int) -> None:
+        super().__init__(coordinator, printer_id)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_ams_filament_backup"
+
+    @property
+    def is_on(self) -> bool | None:
+        status = self.status
+        if status is None:
+            return None
+        return status.ams_filament_backup
+
+    async def _async_set(self, on: bool) -> None:
+        try:
+            await self.coordinator.client.async_set_ams_backup(self._printer_id, on)
+        except PrintOpsAuthError as err:
+            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
+        except PrintOpsError as err:
+            raise HomeAssistantError(str(err)) from err
+        await self.coordinator.async_request_refresh()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_set(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_set(False)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: PrintOpsConfigEntry,
@@ -25,6 +58,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     known: set[int] = set()
     known_plugs: set[int] = set()
+    known_backup: set[int] = set()
 
     @callback
     def _async_add() -> None:
@@ -34,6 +68,15 @@ async def async_setup_entry(
             if printer_id not in known
         ]
         known.update(coordinator.data.printers)
+        for printer_id in coordinator.data.printers:
+            status = coordinator.data.statuses.get(printer_id)
+            if (
+                printer_id not in known_backup
+                and status is not None
+                and status.ams_filament_backup is not None
+            ):
+                known_backup.add(printer_id)
+                new.append(PrintOpsAmsBackupSwitch(coordinator, printer_id))
         # MQTT plugs are monitor-only; PrintOps rejects control calls for them.
         for plug in coordinator.data.plugs:
             if plug.id not in known_plugs:
