@@ -17,6 +17,7 @@ MAX_SCAN_INTERVAL = 300
 PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.CAMERA,
     Platform.EVENT,
     Platform.FAN,
     Platform.IMAGE,
@@ -24,6 +25,7 @@ PLATFORMS = [
     Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
+    Platform.UPDATE,
 ]
 
 SERVICE_PAUSE_PRINT = "pause_print"

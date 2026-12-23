@@ -38,6 +38,15 @@ class AmsTray:
     color: str | None
     remain: int | None
     sub_brand: str | None
+    tray_id_name: str | None
+    tray_info_idx: str | None
+    tag_uid: str | None
+    tray_uuid: str | None
+    state: int | None
+    nozzle_temp_min: int | None
+    nozzle_temp_max: int | None
+    drying_temp: int | None
+    drying_time: int | None
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> AmsTray:
@@ -47,6 +56,15 @@ class AmsTray:
             color=data.get("tray_color"),
             remain=data.get("remain"),
             sub_brand=data.get("tray_sub_brands"),
+            tray_id_name=data.get("tray_id_name"),
+            tray_info_idx=data.get("tray_info_idx"),
+            tag_uid=data.get("tag_uid"),
+            tray_uuid=data.get("tray_uuid"),
+            state=data.get("state"),
+            nozzle_temp_min=data.get("nozzle_temp_min"),
+            nozzle_temp_max=data.get("nozzle_temp_max"),
+            drying_temp=data.get("drying_temp"),
+            drying_time=data.get("drying_time"),
         )
 
 
@@ -291,6 +309,29 @@ class FirmwareUpdate:
         )
 
 
+@dataclass(frozen=True)
+class PrinterLastPrint:
+    """The most recent completed print of one printer."""
+
+    printer_id: int
+    archive_id: int | None
+    run_id: int | None
+    filename: str | None
+    print_name: str | None
+    completed_at: str | None
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> PrinterLastPrint:
+        return cls(
+            printer_id=data.get("printer_id", 0),
+            archive_id=data.get("archive_id"),
+            run_id=data.get("run_id"),
+            filename=data.get("filename"),
+            print_name=data.get("print_name"),
+            completed_at=data.get("completed_at"),
+        )
+
+
 @dataclass
 class PrintOpsData:
     """Aggregated state for one coordinator refresh."""
@@ -305,6 +346,7 @@ class PrintOpsData:
     stats: dict[str, Any] | None = None
     energy_today: dict[str, Any] | None = None
     camera_statuses: dict[int, dict[str, Any]] = field(default_factory=dict)
+    last_prints: dict[int, PrinterLastPrint] = field(default_factory=dict)
 
     @property
     def pending_queue(self) -> list[QueueItem]:

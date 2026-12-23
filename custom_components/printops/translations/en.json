@@ -326,6 +326,9 @@
       },
       "energy_today": {
         "name": "Energy today"
+      },
+      "last_print": {
+        "name": "Last print"
       }
     },
     "binary_sensor": {
@@ -471,6 +474,16 @@
       },
       "filament_low": {
         "name": "Filament low"
+      }
+    },
+    "camera": {
+      "camera": {
+        "name": "Camera"
+      }
+    },
+    "update": {
+      "firmware": {
+        "name": "Firmware"
       }
     }
   }

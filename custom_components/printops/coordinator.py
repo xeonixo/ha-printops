@@ -15,7 +15,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import PrintOpsAuthError, PrintOpsClient, PrintOpsConnectionError, PrintOpsError
 from .const import DEFAULT_SCAN_INTERVAL, DOMAIN
-from .models import PrinterStatus, PrintOpsData
+from .models import PrinterLastPrint, PrinterStatus, PrintOpsData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -65,6 +65,15 @@ class PrintOpsDataUpdateCoordinator(DataUpdateCoordinator[PrintOpsData]):
                 "firmware updates", self.client.async_get_firmware_updates
             )
             data.stats = await self._async_fetch_dict_quietly("print statistics", self.client.async_get_archive_stats)
+            data.last_prints = {
+                p.printer_id: p
+                for p in (
+                    PrinterLastPrint.from_api(item)
+                    for item in await self._async_fetch_quietly(
+                        "last prints", self.client.async_get_last_prints
+                    )
+                )
+            }
             data.energy_today = await self._async_fetch_energy_today()
             data.camera_statuses = await self._async_fetch_camera_statuses(data.printers)
         else:
@@ -72,6 +81,7 @@ class PrintOpsDataUpdateCoordinator(DataUpdateCoordinator[PrintOpsData]):
             data.maintenance = previous.maintenance if previous else []
             data.firmware = previous.firmware if previous else []
             data.stats = previous.stats if previous else None
+            data.last_prints = previous.last_prints if previous else {}
             data.energy_today = previous.energy_today if previous else None
             data.camera_statuses = previous.camera_statuses if previous else {}
 

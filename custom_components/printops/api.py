@@ -276,10 +276,36 @@ class PrintOpsClient:
     async def async_get_camera_status(self, printer_id: int) -> dict:
         return await self._get(f"/printers/{printer_id}/camera/status")
 
+    async def async_stream_camera(self, printer_id: int, fps: int = 10) -> aiohttp.ClientResponse:
+        """Open the camera MJPEG stream (GET /printers/{id}/camera/stream).
+
+        Returns the raw response for proxying — the multipart stream has no
+        end, so the caller owns closing the connection.
+        """
+        url = f"{self._base}/printers/{printer_id}/camera/stream"
+        timeout = aiohttp.ClientTimeout(total=None, sock_connect=DEFAULT_TIMEOUT, sock_read=90)
+        try:
+            resp = await self._session.get(
+                url, params={"fps": fps}, headers=self._headers, timeout=timeout
+            )
+        except (TimeoutError, aiohttp.ClientError) as err:
+            raise PrintOpsConnectionError(f"Cannot reach PrintOps: {err}") from err
+        if resp.status in (401, 403):
+            resp.release()
+            raise PrintOpsAuthError(f"API key rejected ({resp.status})")
+        if resp.status != 200:
+            resp.release()
+            raise PrintOpsError(f"Camera stream unavailable (HTTP {resp.status})")
+        return resp
+
     # --- Archives / statistics (scope stats:read / archives:read) ---
 
     async def async_get_archive_stats(self) -> dict:
         return await self._get("/archives/stats")
+
+    async def async_get_last_prints(self) -> list[dict]:
+        """The most recent completed print per printer (GET /archives/last-per-printer)."""
+        return await self._get("/archives/last-per-printer")
 
     async def async_get_energy_history(
         self, bucket: str = "day", date_from: str | None = None, tz: str | None = None

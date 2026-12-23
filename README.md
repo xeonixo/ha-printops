@@ -65,6 +65,23 @@ Home Assistant via the PrintOps REST API — no MQTT broker required.
   objects, nozzle info, camera enabled, camera stream active, wired
   network, preheating next job, local control available; camera snapshot
   image entity (`image.*_camera_snapshot`)
+- Live camera entity per printer (`camera.*_camera`): stills from the
+  snapshot endpoint, live video via HA's MJPEG proxy
+  (`GET /printers/{id}/camera/stream` — the same API key works, no stream
+  token needed). For best quality PrintOps also offers an opt-in RTSP
+  passthrough usable with HA's generic camera platform; the integration's
+  own camera entity needs no configuration
+- "Last print" sensor per printer: name of the most recent completed
+  print with archive/run IDs, filename, completion time and total prints
+  of that printer (from `GET /archives/last-per-printer`)
+- Firmware update entity per printer (`update.*_firmware`) showing the
+  version gap in HA's update UI. Info-only: PrintOps' firmware upload is
+  admin-only and the install is confirmed on the printer's screen; the
+  existing binary sensor remains
+- AMS slot, external spool and active tray sensors expose the RFID and
+  identification fields of the loaded filament: `filament_id`,
+  `preset_id`, `tag_uid`, `tray_uuid`, nozzle temperature range, drying
+  recommendation and tray state (9=empty, 10=spool present, 11=loaded)
 - PrintOps statistics on the hub device: total/successful/failed/cancelled
   prints, total print time, total filament, total cost and energy today
   (from the archives stats, refreshed slowly in the background)

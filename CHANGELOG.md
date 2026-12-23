@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.5.1] - 2026-12-23
+
+### Added
+- Live camera entity per printer (`camera.*_camera`): stills come from the
+  snapshot endpoint and the HA camera card shows real live video — HA
+  proxies PrintOps' MJPEG stream (`GET /printers/{id}/camera/stream`,
+  same API key, no extra token needed)
+- "Last print" sensor per printer: name of the most recent completed print
+  with archive/run IDs, filename, completion time and total prints of that
+  printer (from `GET /archives/last-per-printer` and the archives stats)
+- Firmware update entity per printer (`update.*_firmware`) with the
+  current/latest version and the version gap in HA's update UI. Info-only:
+  PrintOps can upload firmware to the printer's SD card, but that route is
+  admin-only (not available to API keys) and the install itself must be
+  confirmed on the printer's screen
+- AMS slot, external spool and active tray sensors expose the RFID and
+  identification fields of the loaded filament: `filament_id`
+  (`tray_id_name`), `preset_id` (`tray_info_idx`), `tag_uid`,
+  `tray_uuid`, nozzle temperature range, drying recommendation and
+  `tray_state` (9=empty, 10=spool present, 11=loaded)
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

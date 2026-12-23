@@ -109,6 +109,15 @@ STATUS_PAYLOAD = {
                     "tray_color": "#FF0000",
                     "remain": 80,
                     "tray_sub_brands": "Bambu PLA Basic",
+                    "tray_id_name": "A00-Y2",
+                    "tray_info_idx": "GFA00",
+                    "tag_uid": "04A1B2C3D4",
+                    "tray_uuid": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
+                    "state": 11,
+                    "nozzle_temp_min": 190,
+                    "nozzle_temp_max": 240,
+                    "drying_temp": 55,
+                    "drying_time": 12,
                 },
                 {"id": 1, "tray_type": None, "tray_color": None, "remain": 0},
             ],
@@ -219,7 +228,7 @@ ARCHIVE_STATS_PAYLOAD = {
     "total_filament_grams": 12500,
     "total_cost": 12.34,
     "prints_by_filament_type": {"PLA": 40},
-    "prints_by_printer": {"X1C": 42},
+    "prints_by_printer": {"1": 42},
     "total_energy_kwh": 98.7,
     "total_energy_cost": 30.5,
 }
@@ -236,6 +245,18 @@ ENERGY_HISTORY_PAYLOAD = [
 
 CAMERA_STATUS_PAYLOAD = {"active": True, "has_frames": True, "seconds_since_frame": 4.2, "stream_uptime": 120}
 CAMERA_SNAPSHOT_BYTES = b"camera-snapshot-jpeg"
+CAMERA_STREAM_BYTES = b"--frame\r\nContent-Type: image/jpeg\r\n\r\nframe-data\r\n--frame--\r\n"
+CAMERA_STREAM_CONTENT_TYPE = "multipart/x-mixed-replace; boundary=frame"
+LAST_PRINTS_PAYLOAD = [
+    {
+        "printer_id": 1,
+        "archive_id": 77,
+        "run_id": 88,
+        "filename": "benchy.3mf",
+        "print_name": "Benchy",
+        "completed_at": "2026-12-22T18:30:00",
+    }
+]
 
 HEALTH_PAYLOAD = {"status": "ok"}
 
@@ -320,7 +341,9 @@ def mock_api():
     """Mock all PrintOps endpoints used by the integration."""
     from aioresponses import aioresponses
 
-    with aioresponses() as mocked:
+    # Allow requests to HA's own aiohttp test server (127.0.0.1) through,
+    # so tests can hit HA API endpoints while PrintOps routes stay mocked.
+    with aioresponses(passthrough=["http://127.0.0.1"]) as mocked:
 
         def _register(
             status_payload=STATUS_PAYLOAD,
@@ -395,6 +418,7 @@ def mock_api():
                 re.compile(rf"{re.escape(api)}/archives/energy-history.*"),
                 payload=ENERGY_HISTORY_PAYLOAD,
             )
+            mocked.get(f"{api}/archives/last-per-printer", payload=LAST_PRINTS_PAYLOAD)
             for printer in printers_payload:
                 pid = printer["id"]
                 mocked.get(f"{api}/printers/{pid}/camera/status", payload=CAMERA_STATUS_PAYLOAD)
@@ -402,6 +426,11 @@ def mock_api():
                     f"{api}/printers/{pid}/camera/snapshot",
                     body=CAMERA_SNAPSHOT_BYTES,
                     content_type="image/jpeg",
+                )
+                mocked.get(
+                    re.compile(rf"{re.escape(api)}/printers/{pid}/camera/stream.*"),
+                    body=CAMERA_STREAM_BYTES,
+                    content_type=CAMERA_STREAM_CONTENT_TYPE,
                 )
 
         yield _register

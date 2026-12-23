@@ -101,9 +101,11 @@ SPEC.md                → this file
 ## Out of Scope (Deferred)
 - Webhook-based push events instead of polling → superseded: the WebSocket
   (`/api/v1/ws`) now provides live updates with polling fallback.
-- Camera *stream* entity → deferred (needs a camera stream token); the
-  integration provides a snapshot image entity (`camera/snapshot`) and
-  camera activity binaries instead.
+- Camera *stream* entity → implemented in 0.5.1: the camera entity
+  proxies PrintOps' MJPEG stream (`GET /printers/{id}/camera/stream`,
+  accepts the same `X-API-Key`); the RTSP passthrough stays in PrintOps'
+  own discovery layer. Spool/filament inventory entities → deferred
+  (issue #5, not requested).
 - MQTT support inside the integration → stays in PrintOps' discovery layer.
 - Energy sensors from smart plugs → implemented (power, today/total kWh).
 - German translation → implemented in 0.2.0.
@@ -138,13 +140,24 @@ SPEC.md                → this file
   `GET .../print/objects` + `POST .../print/skip-objects?object_ids=`,
   `POST /ams/{load,unload,unload-all}` + `POST /ams-backup?enabled=`
   (AMS load/unload per printer route)
-- Camera: `GET .../camera/snapshot` (JPEG bytes) and
+- Camera: `GET .../camera/snapshot` (JPEG bytes),
   `GET .../camera/status` (`active`, `has_frames`, `seconds_since_frame`)
+  and `GET .../camera/stream?fps=` (MJPEG,
+  `multipart/x-mixed-replace; boundary=frame` — accepts `X-API-Key` or a
+  stream token; HA proxies it via `handle_async_mjpeg_stream`)
 - Statistics (`stats:read`): `GET /archives/stats` (print counts, print
-  time, filament, cost, energy totals) and
+  time, filament, cost, energy totals; `prints_by_printer` keyed by
+  printer ID) and
   `GET /archives/energy-history?bucket=hour|day&date_from&tz` —
   fetched on a slow cadence (~10 poll ticks) for the hub statistics and
   energy-today sensors
+- History: `GET /archives/last-per-printer` → `list[PrinterLastPrint]`
+  (`printer_id`, `archive_id`, `run_id`, `filename`, `print_name`,
+  `completed_at`) — source of the per-printer "last print" sensor
+- Firmware: `GET /firmware/updates` (per-printer `current_version`/
+  `latest_version`); the upload trigger
+  `POST /firmware/updates/{id}/upload` is **admin-only** (not mapped to
+  any API-key scope), so the update entity is info-only
 - WS events: `print_start` / `print_complete` (data includes `status`;
   "failed" maps to the print-failed event)
 - 401/403 → invalid auth; connection errors → cannot connect.

@@ -29,7 +29,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import PrintOpsConfigEntry
 from .coordinator import PrintOpsDataUpdateCoordinator
 from .entity import PrintOpsAmsDeviceEntity, PrintOpsHubEntity, PrintOpsPlugEntity, PrintOpsPrinterEntity
-from .models import MaintenanceOverview, PrinterStatus
+from .models import MaintenanceOverview, PrinterLastPrint, PrinterStatus
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -613,6 +613,31 @@ class PrintOpsAmsSensor(PrintOpsAmsDeviceEntity, SensorEntity):
         return super().available and self._unit() is not None
 
 
+def _tray_attributes(tray: Any) -> dict[str, Any]:
+    """Attributes shared by AMS slot, external spool and active tray sensors."""
+    attrs: dict[str, Any] = {
+        "color": tray.color,
+        "remaining": tray.remain,
+        "filament": tray.sub_brand,
+    }
+    optional = {
+        "filament_id": tray.tray_id_name,
+        "preset_id": tray.tray_info_idx,
+        "tag_uid": tray.tag_uid,
+        "tray_uuid": tray.tray_uuid,
+        "nozzle_temp_min": tray.nozzle_temp_min,
+        "nozzle_temp_max": tray.nozzle_temp_max,
+        "drying_temp": tray.drying_temp,
+        "drying_time": tray.drying_time,
+    }
+    for key, value in optional.items():
+        if value is not None:
+            attrs[key] = value
+    if tray.state is not None:
+        attrs["tray_state"] = tray.state
+    return attrs
+
+
 class PrintOpsAmsSlotSensor(PrintOpsAmsDeviceEntity, SensorEntity):
     """Filament type and attributes of one AMS slot."""
 
@@ -655,7 +680,7 @@ class PrintOpsAmsSlotSensor(PrintOpsAmsDeviceEntity, SensorEntity):
         tray = self._tray()
         if tray is None:
             return {}
-        return {"color": tray.color, "remaining": tray.remain, "filament": tray.sub_brand}
+        return _tray_attributes(tray)
 
 
 class PrintOpsExternalSpoolSensor(PrintOpsPrinterEntity, SensorEntity):
@@ -692,7 +717,49 @@ class PrintOpsExternalSpoolSensor(PrintOpsPrinterEntity, SensorEntity):
         tray = self._tray()
         if tray is None:
             return {}
-        return {"color": tray.color, "remaining": tray.remain, "filament": tray.sub_brand}
+        return _tray_attributes(tray)
+
+
+class PrintOpsLastPrintSensor(PrintOpsPrinterEntity, SensorEntity):
+    """Name and details of the printer's most recent completed print."""
+
+    _attr_translation_key = "last_print"
+    _attr_icon = "mdi:file-check"
+
+    def __init__(self, coordinator: PrintOpsDataUpdateCoordinator, printer_id: int) -> None:
+        super().__init__(coordinator, printer_id)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_last_print"
+
+    def _last_print(self) -> PrinterLastPrint | None:
+        return self.coordinator.data.last_prints.get(self._printer_id)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._last_print() is not None
+
+    @property
+    def native_value(self) -> Any:
+        last_print = self._last_print()
+        if last_print is None:
+            return None
+        return last_print.print_name or last_print.filename
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        last_print = self._last_print()
+        if last_print is None:
+            return {}
+        attrs: dict[str, Any] = {
+            "archive_id": last_print.archive_id,
+            "run_id": last_print.run_id,
+            "filename": last_print.filename,
+            "completed_at": last_print.completed_at,
+        }
+        stats = self.coordinator.data.stats or {}
+        prints_by_printer = stats.get("prints_by_printer") or {}
+        if str(self._printer_id) in prints_by_printer:
+            attrs["prints"] = prints_by_printer[str(self._printer_id)]
+        return {key: value for key, value in attrs.items() if value is not None}
 
 
 AMS_SENSORS: tuple[PrintOpsSensorDescription, ...] = (
@@ -808,6 +875,10 @@ async def async_setup_entry(
 
         for printer_id in coordinator.data.printers:
             status = coordinator.data.statuses.get(printer_id)
+            _add_sensor(
+                f"{printer_id}_last_print",
+                partial(PrintOpsLastPrintSensor, coordinator, printer_id),
+            )
             for description in PRINTER_SENSORS:
                 _add_sensor(
                     f"{printer_id}_{description.key}",
