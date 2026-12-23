@@ -84,7 +84,7 @@ class AmsUnit:
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> AmsUnit:
         return cls(
-            id=data["id"],
+            id=data.get("id", 0),
             humidity=data.get("humidity"),
             temperature=data.get("temp"),
             dry_time=data.get("dry_time"),

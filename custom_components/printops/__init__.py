@@ -9,21 +9,21 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_DEVICE_ID, ATTR_ENTITY_ID
 from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from . import ws as printops_ws
-from .api import PrintOpsAuthError, PrintOpsClient, PrintOpsError
+from .api import PrintOpsClient
 from .const import (
     ATTR_DURATION,
     ATTR_ITEM_ID,
     ATTR_MODE,
     ATTR_OBJECT_IDS,
-    ATTR_ON,
     ATTR_ROTATE_TRAY,
     ATTR_SKIP_FILAMENT_CHECK,
+    ATTR_STATE,
     ATTR_TEMP,
     ATTR_TRAY_ID,
     CONF_API_KEY,
@@ -49,6 +49,7 @@ from .const import (
     SERVICE_STOP_PRINT,
 )
 from .coordinator import PrintOpsDataUpdateCoordinator
+from .entity import call_printops
 
 type PrintOpsConfigEntry = ConfigEntry[PrintOpsDataUpdateCoordinator]
 
@@ -243,14 +244,14 @@ async def _async_register_services(hass: HomeAssistant) -> None:
     """Register domain services (idempotent across multiple entries)."""
 
     async def _with_printer(call: ServiceCall, action) -> None:
+        """Resolve the printer target, run the control action, refresh."""
         coordinator, printer_id = _resolve_printer(hass, call)
-        try:
-            await action(coordinator.client, printer_id)
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await coordinator.async_request_refresh()
+        await call_printops(coordinator, action(coordinator.client, printer_id))
+
+    async def _with_ams_unit(call: ServiceCall, action) -> None:
+        """Like _with_printer, but for a service targeting an AMS unit."""
+        coordinator, printer_id, unit_id = _resolve_ams_unit(hass, call)
+        await call_printops(coordinator, action(coordinator.client, printer_id, unit_id))
 
     async def _handle_pause(call: ServiceCall) -> None:
         await _with_printer(call, lambda client, pid: client.async_pause_print(pid))
@@ -262,121 +263,80 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         await _with_printer(call, lambda client, pid: client.async_stop_print(pid))
 
     async def _handle_light(call: ServiceCall) -> None:
-        await _with_printer(call, lambda client, pid: client.async_set_chamber_light(pid, bool(call.data[ATTR_ON])))
+        await _with_printer(call, lambda client, pid: client.async_set_chamber_light(pid, bool(call.data[ATTR_STATE])))
 
     async def _handle_speed(call: ServiceCall) -> None:
-        mode = int(call.data[ATTR_MODE])
-        if mode not in (1, 2, 3, 4):
-            raise ServiceValidationError("mode must be 1-4")
-        await _with_printer(call, lambda client, pid: client.async_set_print_speed(pid, mode))
+        await _with_printer(call, lambda client, pid: client.async_set_print_speed(pid, int(call.data[ATTR_MODE])))
 
     async def _handle_start_item(call: ServiceCall) -> None:
         item_id = int(call.data[ATTR_ITEM_ID])
         skip = bool(call.data.get(ATTR_SKIP_FILAMENT_CHECK, False))
         coordinator = _resolve_queue_coordinator(hass, call)
-        try:
-            await coordinator.client.async_start_queue_item(item_id, skip)
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await coordinator.async_request_refresh()
+        await call_printops(coordinator, coordinator.client.async_start_queue_item(item_id, skip))
 
     async def _handle_cancel_item(call: ServiceCall) -> None:
         item_id = int(call.data[ATTR_ITEM_ID])
         coordinator = _resolve_queue_coordinator(hass, call)
-        try:
-            await coordinator.client.async_cancel_queue_item(item_id)
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await coordinator.async_request_refresh()
+        await call_printops(coordinator, coordinator.client.async_cancel_queue_item(item_id))
 
     async def _handle_start_drying(call: ServiceCall) -> None:
-        coordinator, printer_id, unit_id = _resolve_ams_unit(hass, call)
         temp = int(call.data.get(ATTR_TEMP, DRYING_MIN_TEMP))
         duration = int(call.data.get(ATTR_DURATION, 4))
         if not DRYING_MIN_TEMP <= temp <= DRYING_MAX_TEMP:
             raise ServiceValidationError(f"Temperature must be {DRYING_MIN_TEMP}-{DRYING_MAX_TEMP} °C")
         if not DRYING_MIN_DURATION <= duration <= DRYING_MAX_DURATION:
             raise ServiceValidationError(f"Duration must be {DRYING_MIN_DURATION}-{DRYING_MAX_DURATION} hours")
-        try:
-            await coordinator.client.async_start_drying(
-                printer_id,
-                unit_id,
-                temp,
-                duration,
-                rotate_tray=bool(call.data.get(ATTR_ROTATE_TRAY, False)),
-            )
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await coordinator.async_request_refresh()
+        rotate_tray = bool(call.data.get(ATTR_ROTATE_TRAY, False))
+
+        async def _action(client, printer_id, unit_id):
+            await client.async_start_drying(printer_id, unit_id, temp, duration, rotate_tray=rotate_tray)
+
+        await _with_ams_unit(call, _action)
 
     async def _handle_stop_drying(call: ServiceCall) -> None:
-        coordinator, printer_id, unit_id = _resolve_ams_unit(hass, call)
-        try:
-            await coordinator.client.async_stop_drying(printer_id, unit_id)
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await coordinator.async_request_refresh()
-
+        await _with_ams_unit(call, lambda client, pid, uid: client.async_stop_drying(pid, uid))
 
     async def _handle_ams_load(call: ServiceCall) -> None:
         """Load filament from a global tray id (ams_id*4+slot, 254/255 external)."""
-        coordinator, printer_id = _resolve_printer(hass, call)
-        try:
-            await coordinator.client.async_ams_load(printer_id, int(call.data[ATTR_TRAY_ID]))
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await coordinator.async_request_refresh()
+        tray_id = int(call.data[ATTR_TRAY_ID])
+        await _with_printer(call, lambda client, pid: client.async_ams_load(pid, tray_id))
 
     async def _handle_ams_unload(call: ServiceCall) -> None:
-        coordinator, printer_id = _resolve_printer(hass, call)
         tray_id = call.data.get(ATTR_TRAY_ID)
-        try:
-            await coordinator.client.async_ams_unload(
-                printer_id, int(tray_id) if tray_id is not None else None
-            )
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await coordinator.async_request_refresh()
+        await _with_printer(
+            call,
+            lambda client, pid: client.async_ams_unload(pid, int(tray_id) if tray_id is not None else None),
+        )
 
     async def _handle_ams_unload_all(call: ServiceCall) -> None:
-        coordinator, printer_id, unit_id = _resolve_ams_unit(hass, call)
-        try:
-            await coordinator.client.async_ams_unload_all(printer_id, unit_id)
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await coordinator.async_request_refresh()
+        await _with_ams_unit(call, lambda client, pid, uid: client.async_ams_unload_all(pid, uid))
 
     async def _handle_skip_objects(call: ServiceCall) -> None:
-        coordinator, printer_id = _resolve_printer(hass, call)
         object_ids = [int(object_id) for object_id in call.data[ATTR_OBJECT_IDS]]
         if not object_ids:
             raise ServiceValidationError("At least one object ID is required")
-        try:
-            await coordinator.client.async_skip_objects(printer_id, object_ids)
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await coordinator.async_request_refresh()
+        await _with_printer(call, lambda client, pid: client.async_skip_objects(pid, object_ids))
 
-    hass.services.async_register(DOMAIN, SERVICE_PAUSE_PRINT, _handle_pause)
-    hass.services.async_register(DOMAIN, SERVICE_RESUME_PRINT, _handle_resume)
-    hass.services.async_register(DOMAIN, SERVICE_STOP_PRINT, _handle_stop)
+    _printer_target = vol.Schema(
+        {
+            vol.Required(ATTR_DEVICE_ID): str,
+            vol.Optional(ATTR_ENTITY_ID): str,
+        }
+    )
+    _optional_target = vol.Schema(
+        {
+            vol.Optional(ATTR_DEVICE_ID): str,
+            vol.Optional(ATTR_ENTITY_ID): str,
+        }
+    )
+    hass.services.async_register(DOMAIN, SERVICE_PAUSE_PRINT, _handle_pause, schema=_optional_target)
+    hass.services.async_register(DOMAIN, SERVICE_RESUME_PRINT, _handle_resume, schema=_optional_target)
+    hass.services.async_register(DOMAIN, SERVICE_STOP_PRINT, _handle_stop, schema=_optional_target)
     hass.services.async_register(
         DOMAIN,
         SERVICE_SET_CHAMBER_LIGHT,
         _handle_light,
-        schema=vol.Schema({vol.Required(ATTR_ON): bool}, extra=vol.ALLOW_EXTRA),
+        schema=vol.Schema({vol.Required(ATTR_STATE): bool}, extra=vol.ALLOW_EXTRA),
     )
     hass.services.async_register(
         DOMAIN,
@@ -431,23 +391,21 @@ async def _async_register_services(hass: HomeAssistant) -> None:
         _handle_stop_drying,
         schema=vol.Schema({vol.Required(ATTR_DEVICE_ID): str}),
     )
-    _printer_target = vol.Schema(
-        {
-            vol.Required(ATTR_DEVICE_ID): str,
-            vol.Optional(ATTR_ENTITY_ID): str,
-        }
-    )
     hass.services.async_register(
         DOMAIN,
         SERVICE_AMS_LOAD,
         _handle_ams_load,
-        schema=_printer_target.extend({vol.Required(ATTR_TRAY_ID): vol.Coerce(int)}),
+        schema=_printer_target.extend(
+            {vol.Required(ATTR_TRAY_ID): vol.All(vol.Coerce(int), vol.Range(min=0, max=255))}
+        ),
     )
     hass.services.async_register(
         DOMAIN,
         SERVICE_AMS_UNLOAD,
         _handle_ams_unload,
-        schema=_printer_target.extend({vol.Optional(ATTR_TRAY_ID): vol.Coerce(int)}),
+        schema=_printer_target.extend(
+            {vol.Optional(ATTR_TRAY_ID): vol.All(vol.Coerce(int), vol.Range(min=0, max=255))}
+        ),
     )
     hass.services.async_register(
         DOMAIN,

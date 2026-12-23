@@ -2,18 +2,70 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Awaitable, Callable
+from typing import TYPE_CHECKING, Any
 
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import PrintOpsAuthError, PrintOpsError
 from .const import DOMAIN
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .models import Printer, PrinterStatus, SmartPlug
+from .models import FirmwareUpdate, Printer, PrinterStatus, SmartPlug
+
+if TYPE_CHECKING:
+    from . import PrintOpsConfigEntry
 
 # via_device_id replaced via_device in newer Home Assistant; keep supporting
 # the minimum HA version (2025.1) via the legacy key (removed in HA 2027.12).
 SUPPORTS_VIA_DEVICE_ID = "via_device_id" in DeviceInfo.__annotations__
+
+
+def setup_coordinator_entities(
+    entry: PrintOpsConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+    build: Callable[[set], list],
+) -> None:
+    """Add entities now and on every coordinator refresh.
+
+    ``build`` receives the platform's persistent ``known`` set, adds the
+    keys of the entities it creates and returns them. Platforms provide
+    only their creation logic; the known-set/listener boilerplate lives
+    here once.
+    """
+    coordinator = entry.runtime_data
+    known: set = set()
+
+    @callback
+    def _async_add() -> None:
+        if new := build(known):
+            async_add_entities(new)
+
+    _async_add()
+    entry.async_on_unload(coordinator.async_add_listener(_async_add))
+
+
+async def call_printops(coordinator: PrintOpsDataUpdateCoordinator, action: Awaitable) -> None:
+    """Await a control API call, translate its errors, then refresh.
+
+    Raises HomeAssistantError for both auth and API failures so users get
+    a proper message instead of an unhandled integration error.
+    """
+    try:
+        await action
+    except PrintOpsAuthError as err:
+        raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
+    except PrintOpsError as err:
+        raise HomeAssistantError(str(err)) from err
+    await coordinator.async_request_refresh()
+
+
+def firmware_info(coordinator: PrintOpsDataUpdateCoordinator, printer_id: int) -> FirmwareUpdate | None:
+    """The firmware update info of one printer, if any."""
+    return next((f for f in coordinator.data.firmware if f.printer_id == printer_id), None)
 
 
 def via_device_kwargs(

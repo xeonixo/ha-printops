@@ -379,24 +379,18 @@ def mock_api():
                 mocked.post(f"{api}/printers/{pid}/chamber-light?on=false", payload={"success": True})
                 for mode in (1, 2, 3, 4):
                     mocked.post(f"{api}/printers/{pid}/print-speed?mode={mode}", payload={"success": True})
-            for item in queue_payload:
-                mocked.post(
-                    f"{api}/queue/{item['id']}/start?skip_filament_check=true",
-                    payload={"success": True},
-                )
-                mocked.post(
-                    f"{api}/queue/{item['id']}/start?skip_filament_check=false",
-                    payload={"success": True},
-                )
-                mocked.post(f"{api}/queue/{item['id']}/cancel", payload={"success": True})
-            mocked.get(f"{api}/queue/", payload=queue_payload)
-            mocked.get(f"{api}/smart-plugs/", payload=plugs_payload)
-            for plug in plugs_payload:
-                mocked.get(f"{api}/smart-plugs/{plug['id']}/status", payload=PLUG_STATUS_PAYLOAD)
-                mocked.post(f"{api}/smart-plugs/{plug['id']}/control", payload={"success": True})
-            for printer in printers_payload:
-                pid = printer["id"]
                 mocked.post(f"{api}/printers/{pid}/clear-plate", payload={"success": True})
+                mocked.get(f"{api}/printers/{pid}/camera/status", payload=CAMERA_STATUS_PAYLOAD)
+                mocked.get(
+                    f"{api}/printers/{pid}/camera/snapshot",
+                    body=CAMERA_SNAPSHOT_BYTES,
+                    content_type="image/jpeg",
+                )
+                mocked.get(
+                    re.compile(rf"{re.escape(api)}/printers/{pid}/camera/stream.*"),
+                    body=CAMERA_STREAM_BYTES,
+                    content_type=CAMERA_STREAM_CONTENT_TYPE,
+                )
                 for ams_id in (1,):
                     mocked.post(
                         f"{api}/printers/{pid}/drying/start"
@@ -411,6 +405,18 @@ def mock_api():
                         f"{api}/printers/{pid}/ams/unload-all?ams_id={ams_id}",
                         payload={"success": True},
                     )
+            for item in queue_payload:
+                for skip in ("true", "false"):
+                    mocked.post(
+                        f"{api}/queue/{item['id']}/start?skip_filament_check={skip}",
+                        payload={"success": True},
+                    )
+                mocked.post(f"{api}/queue/{item['id']}/cancel", payload={"success": True})
+            mocked.get(f"{api}/queue/", payload=queue_payload)
+            mocked.get(f"{api}/smart-plugs/", payload=plugs_payload)
+            for plug in plugs_payload:
+                mocked.get(f"{api}/smart-plugs/{plug['id']}/status", payload=PLUG_STATUS_PAYLOAD)
+                mocked.post(f"{api}/smart-plugs/{plug['id']}/control", payload={"success": True})
             mocked.get(f"{api}/maintenance/overview", payload=MAINTENANCE_PAYLOAD)
             mocked.get(f"{api}/firmware/updates", payload=FIRMWARE_PAYLOAD)
             mocked.get(f"{api}/archives/stats", payload=ARCHIVE_STATS_PAYLOAD)
@@ -419,18 +425,5 @@ def mock_api():
                 payload=ENERGY_HISTORY_PAYLOAD,
             )
             mocked.get(f"{api}/archives/last-per-printer", payload=LAST_PRINTS_PAYLOAD)
-            for printer in printers_payload:
-                pid = printer["id"]
-                mocked.get(f"{api}/printers/{pid}/camera/status", payload=CAMERA_STATUS_PAYLOAD)
-                mocked.get(
-                    f"{api}/printers/{pid}/camera/snapshot",
-                    body=CAMERA_SNAPSHOT_BYTES,
-                    content_type="image/jpeg",
-                )
-                mocked.get(
-                    re.compile(rf"{re.escape(api)}/printers/{pid}/camera/stream.*"),
-                    body=CAMERA_STREAM_BYTES,
-                    content_type=CAMERA_STREAM_CONTENT_TYPE,
-                )
 
         yield _register

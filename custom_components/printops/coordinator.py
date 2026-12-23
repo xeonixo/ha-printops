@@ -20,7 +20,17 @@ from .models import PrinterLastPrint, PrinterStatus, PrintOpsData
 _LOGGER = logging.getLogger(__name__)
 
 MAINTENANCE_REFRESH_INTERVAL = 10
-EVENT_SIGNAL = f"{DOMAIN}_event"
+
+
+def event_signal(entry_id: str) -> str:
+    """Dispatcher signal for one config entry's printer events.
+
+    Scoped per entry so two PrintOps instances whose printers share
+    server-local IDs never fire each other's event entities.
+    """
+    return f"{DOMAIN}_event_{entry_id}"
+
+
 FILAMENT_LOW_REMAIN = 20
 
 
@@ -37,6 +47,7 @@ class PrintOpsDataUpdateCoordinator(DataUpdateCoordinator[PrintOpsData]):
         self.client = client
         self.hub_device_id: str | None = None
         self._tick = 0
+        self.event_signal = event_signal(entry.entry_id)
         interval = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
         super().__init__(
             hass,
@@ -59,18 +70,20 @@ class PrintOpsDataUpdateCoordinator(DataUpdateCoordinator[PrintOpsData]):
         self._tick += 1
         if self._tick == 1 or self._tick % MAINTENANCE_REFRESH_INTERVAL == 0:
             data.maintenance = await self._async_fetch_quietly(
-                "maintenance", self.client.async_get_maintenance_overview
+                "maintenance", self.client.async_get_maintenance_overview, default=[]
             )
             data.firmware = await self._async_fetch_quietly(
-                "firmware updates", self.client.async_get_firmware_updates
+                "firmware updates", self.client.async_get_firmware_updates, default=[]
             )
-            data.stats = await self._async_fetch_dict_quietly("print statistics", self.client.async_get_archive_stats)
+            data.stats = await self._async_fetch_quietly(
+                "print statistics", self.client.async_get_archive_stats, default=None
+            )
             data.last_prints = {
                 p.printer_id: p
                 for p in (
                     PrinterLastPrint.from_api(item)
                     for item in await self._async_fetch_quietly(
-                        "last prints", self.client.async_get_last_prints
+                        "last prints", self.client.async_get_last_prints, default=[]
                     )
                 )
             }
@@ -94,8 +107,6 @@ class PrintOpsDataUpdateCoordinator(DataUpdateCoordinator[PrintOpsData]):
 
     def _tray_remain(self, status: PrinterStatus, unit_id: int | None, tray_id: int) -> int | None:
         """Find a tray's remaining percentage (unit_id None = external spool)."""
-        if status is None:
-            return None
         if unit_id is None:
             trays = status.vt_tray
         else:
@@ -144,7 +155,7 @@ class PrintOpsDataUpdateCoordinator(DataUpdateCoordinator[PrintOpsData]):
         for event_type, data in self._detect_status_events(old, new):
             async_dispatcher_send(
                 self.hass,
-                EVENT_SIGNAL,
+                self.event_signal,
                 {"printer_id": printer_id, "event_type": event_type, "data": data},
             )
 
@@ -152,7 +163,7 @@ class PrintOpsDataUpdateCoordinator(DataUpdateCoordinator[PrintOpsData]):
     def async_dispatch_event(self, printer_id: int, event_type: str, data: dict) -> None:
         """Fire a single event (e.g. a WebSocket print event)."""
         async_dispatcher_send(
-            self.hass, EVENT_SIGNAL, {"printer_id": printer_id, "event_type": event_type, "data": data}
+            self.hass, self.event_signal, {"printer_id": printer_id, "event_type": event_type, "data": data}
         )
 
     async def _async_fetch_energy_today(self) -> dict | None:
@@ -180,22 +191,19 @@ class PrintOpsDataUpdateCoordinator(DataUpdateCoordinator[PrintOpsData]):
                 _LOGGER.debug("Skipping camera status for printer %s: %s", printer_id, err)
         return statuses
 
-    async def _async_fetch_dict_quietly(self, what: str, fetch) -> dict | None:
-        """Like _async_fetch_quietly but for a single dict resource."""
-        try:
-            return await fetch()
-        except PrintOpsAuthError as err:
-            _LOGGER.debug("Skipping %s: API key rejected (%s)", what, err)
-        except PrintOpsError as err:
-            _LOGGER.debug("Skipping %s: %s", what, err)
-        return None
+    async def _async_fetch_quietly(self, what: str, fetch, default: Any):
+        """Fetch a slowly-changing resource; failures degrade to the default.
 
-    async def _async_fetch_quietly(self, what: str, fetch) -> list:
-        """Fetch a slowly-changing resource; failures degrade to empty data."""
+        List results are copied so the coordinator owns its data; dict
+        results pass through unchanged. Auth failures log distinctly so a
+        key without the needed scope is diagnosable.
+        """
         try:
-            return list(await fetch())
+            result = await fetch()
         except PrintOpsAuthError as err:
             _LOGGER.debug("Skipping %s: API key rejected (%s)", what, err)
         except PrintOpsError as err:
             _LOGGER.debug("Skipping %s: %s", what, err)
-        return []
+        else:
+            return list(result) if isinstance(result, (list, tuple)) else result
+        return default

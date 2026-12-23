@@ -5,12 +5,12 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import PrintOpsConfigEntry
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsPrinterEntity
+from .entity import PrintOpsPrinterEntity, firmware_info, setup_coordinator_entities
 
 
 class PrintOpsFirmwareUpdateEntity(PrintOpsPrinterEntity, UpdateEntity):
@@ -32,10 +32,7 @@ class PrintOpsFirmwareUpdateEntity(PrintOpsPrinterEntity, UpdateEntity):
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_firmware"
 
     def _update_info(self) -> Any:
-        return next(
-            (f for f in self.coordinator.data.firmware if f.printer_id == self._printer_id),
-            None,
-        )
+        return firmware_info(self.coordinator, self._printer_id)
 
     @property
     def available(self) -> bool:
@@ -61,17 +58,14 @@ async def async_setup_entry(
 ) -> None:
     """Set up one firmware update entity per printer."""
     coordinator = entry.runtime_data
-    known_printers: set[int] = set()
 
-    @callback
-    def _async_add_printer_entities() -> None:
-        new: list[UpdateEntity] = []
-        for printer_id in coordinator.data.printers:
-            if printer_id not in known_printers:
-                known_printers.add(printer_id)
-                new.append(PrintOpsFirmwareUpdateEntity(coordinator, printer_id))
-        if new:
-            async_add_entities(new)
+    def build(known: set) -> list[PrintOpsFirmwareUpdateEntity]:
+        new = [
+            PrintOpsFirmwareUpdateEntity(coordinator, printer_id)
+            for printer_id in coordinator.data.printers
+            if printer_id not in known
+        ]
+        known.update(coordinator.data.printers)
+        return new
 
-    _async_add_printer_entities()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_printer_entities))
+    setup_coordinator_entities(entry, async_add_entities, build)

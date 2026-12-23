@@ -10,8 +10,8 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import PrintOpsConfigEntry
-from .coordinator import EVENT_SIGNAL, PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsPrinterEntity
+from .coordinator import PrintOpsDataUpdateCoordinator
+from .entity import PrintOpsPrinterEntity, setup_coordinator_entities
 
 EVENT_KEYS: tuple[str, ...] = (
     "print_started",
@@ -48,7 +48,9 @@ class PrintOpsPrinterEvent(PrintOpsPrinterEntity, EventEntity):
         """Subscribe to events from the WebSocket/poll event detection."""
         await super().async_added_to_hass()
         self.async_on_remove(
-            async_dispatcher_connect(self.hass, EVENT_SIGNAL, self._async_handle_dispatcher)
+            async_dispatcher_connect(
+                self.hass, self.coordinator.event_signal, self._async_handle_dispatcher
+            )
         )
 
 
@@ -59,10 +61,8 @@ async def async_setup_entry(
 ) -> None:
     """Set up the PrintOps event entities."""
     coordinator = entry.runtime_data
-    known: set[int] = set()
 
-    @callback
-    def _async_add() -> None:
+    def build(known: set) -> list[PrintOpsPrinterEvent]:
         new = [
             PrintOpsPrinterEvent(coordinator, printer_id, event_key)
             for printer_id in coordinator.data.printers
@@ -70,8 +70,6 @@ async def async_setup_entry(
             for event_key in EVENT_KEYS
         ]
         known.update(coordinator.data.printers)
-        if new:
-            async_add_entities(new)
+        return new
 
-    _async_add()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add))
+    setup_coordinator_entities(entry, async_add_entities, build)

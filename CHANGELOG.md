@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.5.3] - 2026-12-23
+
+### Fixed
+- A WebSocket status push no longer drops the slow-cadence data — the
+  "last print" sensor stayed unavailable after every push until the next
+  slow refresh; the push now reuses the full coordinator data
+  (dataclasses.replace)
+- A single malformed WebSocket message (e.g. an AMS unit without an id)
+  or a printer record can no longer kill the push task or fail the whole
+  coordinator refresh
+- A ws-token response without a token raises a typed PrintOpsError
+  instead of a KeyError that terminated the WebSocket task
+- Event entities are scoped per PrintOps instance: with two instances
+  whose printers share server-local IDs, events no longer leak across
+  instances
+- The chamber light switch reports control failures as proper
+  HomeAssistant errors (like every other control entity)
+- pause/resume/stop print services validate their target schema;
+  `ams_load`/`ams_unload` reject tray IDs outside 0-255
+- The camera MJPEG proxy tolerates upstream read timeouts and refuses to
+  forward a non-multipart response as a stream
+- The config flow rejects non-http(s) URLs with a clear error message
+  ("The URL must start with http:// or https://") instead of an opaque
+  "unknown" failure; the options flow uses the public `config_entry`
+  property (constructor pattern deprecated in 2025.12)
+- The "preheating next job" binary sensor reports `off` instead of
+  `unavailable` when the printer is connected without a pending preheat
+
+### Changed
+- Internal: shared `setup_coordinator_entities`/`call_printops` helpers
+  replace the per-platform setup and error-handling boilerplate
+  (~150 lines less code, behavior unchanged); the WebSocket log no
+  longer includes the connection URL when reconnecting
+
 ## [0.5.2] - 2026-12-23
 
 ### Fixed

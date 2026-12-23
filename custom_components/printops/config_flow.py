@@ -65,16 +65,19 @@ class PrintOpsConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             url = user_input[CONF_URL].strip()
             api_key = user_input[CONF_API_KEY].strip()
-            host = _host_of(url)
-            await self.async_set_unique_id(host)
-            self._abort_if_unique_id_configured()
-            error = await self._async_validate(url, api_key)
-            if error is None:
-                return self.async_create_entry(
-                    title=f"PrintOps ({host})",
-                    data={CONF_URL: url, CONF_API_KEY: api_key},
-                )
-            errors["base"] = error
+            if urlparse(url).scheme not in ("http", "https"):
+                errors["base"] = "invalid_scheme"
+            else:
+                host = _host_of(url)
+                await self.async_set_unique_id(host)
+                self._abort_if_unique_id_configured()
+                error = await self._async_validate(url, api_key)
+                if error is None:
+                    return self.async_create_entry(
+                        title=f"PrintOps ({host})",
+                        data={CONF_URL: url, CONF_API_KEY: api_key},
+                    )
+                errors["base"] = error
         return self.async_show_form(step_id="user", data_schema=DATA_SCHEMA, errors=errors)
 
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
@@ -103,19 +106,16 @@ class PrintOpsConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> PrintOpsOptionsFlow:
-        return PrintOpsOptionsFlow(config_entry)
+        return PrintOpsOptionsFlow()
 
 
 class PrintOpsOptionsFlow(OptionsFlow):
     """Let the user change the poll interval."""
 
-    def __init__(self, config_entry: ConfigEntry) -> None:
-        self._config_entry = config_entry
-
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(data=user_input)
-        current = self._config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+        current = self.config_entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(

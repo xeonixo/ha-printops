@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 from homeassistant.components.fan import FanEntity, FanEntityFeature
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import PrintOpsConfigEntry
-from .api import PrintOpsAuthError, PrintOpsError
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsPrinterEntity
+from .entity import PrintOpsPrinterEntity, call_printops, setup_coordinator_entities
 
 
 class PrintOpsFan(PrintOpsPrinterEntity, FanEntity):
@@ -47,13 +45,10 @@ class PrintOpsFan(PrintOpsPrinterEntity, FanEntity):
         return percentage > 0
 
     async def async_set_percentage(self, percentage: int) -> None:
-        try:
-            await self.coordinator.client.async_set_fan_speed(self._printer_id, self._fan_param, percentage)
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_request_refresh()
+        await call_printops(
+            self.coordinator,
+            self.coordinator.client.async_set_fan_speed(self._printer_id, self._fan_param, percentage),
+        )
 
 
 async def async_setup_entry(
@@ -63,11 +58,9 @@ async def async_setup_entry(
 ) -> None:
     """Set up fan entities per printer."""
     coordinator = entry.runtime_data
-    known: set[tuple[int, str]] = set()
 
-    @callback
-    def _async_add() -> None:
-        new: list[FanEntity] = []
+    def build(known: set) -> list[PrintOpsFan]:
+        new: list[PrintOpsFan] = []
         for printer_id in coordinator.data.printers:
             status = coordinator.data.statuses.get(printer_id)
             fans = [
@@ -84,8 +77,6 @@ async def async_setup_entry(
                     new.append(
                         PrintOpsFan(coordinator, printer_id, translation_key, fan_param, speed_key)
                     )
-        if new:
-            async_add_entities(new)
+        return new
 
-    _async_add()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add))
+    setup_coordinator_entities(entry, async_add_entities, build)

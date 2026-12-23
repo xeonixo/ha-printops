@@ -12,7 +12,7 @@ from homeassistant.util import dt as dt_util
 from . import PrintOpsConfigEntry
 from .api import PrintOpsError
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsPrinterEntity
+from .entity import PrintOpsPrinterEntity, setup_coordinator_entities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,18 +94,14 @@ async def async_setup_entry(
 ) -> None:
     """Set up one cover image per printer."""
     coordinator = entry.runtime_data
-    known_printers: set[int] = set()
 
-    @callback
-    def _async_add_printer_entities() -> None:
+    def build(known: set) -> list:
         new = []
         for printer_id in coordinator.data.printers:
-            if printer_id not in known_printers:
-                known_printers.add(printer_id)
+            if printer_id not in known:
+                known.add(printer_id)
                 new.append(PrintOpsCoverImage(coordinator, printer_id))
                 new.append(PrintOpsCameraImage(coordinator, printer_id))
-        if new:
-            async_add_entities(new)
+        return new
 
-    _async_add_printer_entities()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_printer_entities))
+    setup_coordinator_entities(entry, async_add_entities, build)

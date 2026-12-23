@@ -8,14 +8,14 @@ import logging
 
 from aiohttp import ClientError, web
 from homeassistant.components.camera import Camera
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import PrintOpsConfigEntry
 from .api import PrintOpsError
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsPrinterEntity
+from .entity import PrintOpsPrinterEntity, setup_coordinator_entities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -62,13 +62,19 @@ class PrintOpsCamera(PrintOpsPrinterEntity, Camera):
             raise HomeAssistantError(f"Cannot open camera stream: {err}") from err
 
         content_type = upstream.content_type or MJPEG_CONTENT_TYPE
+        if not content_type.startswith("multipart/"):
+            # Not a stream (e.g. a JSON error body) — do not forward it as one.
+            upstream.release()
+            raise HomeAssistantError(
+                f"PrintOps camera stream returned unexpected content type {content_type}"
+            )
         response = web.StreamResponse(status=200, headers={"Content-Type": content_type})
         await response.prepare(request)
         _LOGGER.debug("Proxying camera stream of printer %s", self._printer_id)
         try:
             async for chunk in upstream.content.iter_chunked(4096):
                 await response.write(chunk)
-        except (ClientError, asyncio.CancelledError, ConnectionResetError):
+        except (ClientError, TimeoutError, asyncio.CancelledError, ConnectionResetError):
             pass
         finally:
             with contextlib.suppress(Exception):
@@ -84,17 +90,14 @@ async def async_setup_entry(
 ) -> None:
     """Set up one camera entity per printer."""
     coordinator = entry.runtime_data
-    known_printers: set[int] = set()
 
-    @callback
-    def _async_add_printer_entities() -> None:
-        new: list[Camera] = []
-        for printer_id in coordinator.data.printers:
-            if printer_id not in known_printers:
-                known_printers.add(printer_id)
-                new.append(PrintOpsCamera(coordinator, printer_id))
-        if new:
-            async_add_entities(new)
+    def build(known: set) -> list[PrintOpsCamera]:
+        new = [
+            PrintOpsCamera(coordinator, printer_id)
+            for printer_id in coordinator.data.printers
+            if printer_id not in known
+        ]
+        known.update(coordinator.data.printers)
+        return new
 
-    _async_add_printer_entities()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_printer_entities))
+    setup_coordinator_entities(entry, async_add_entities, build)

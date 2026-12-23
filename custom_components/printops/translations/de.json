@@ -20,7 +20,8 @@
     "error": {
       "cannot_connect": "Verbindung fehlgeschlagen — URL prüfen und sicherstellen, dass PrintOps läuft.",
       "invalid_auth": "Ungültiger API-Schlüssel oder fehlende Leseberechtigung.",
-      "unknown": "Unerwarteter Fehler."
+      "unknown": "Unerwarteter Fehler.",
+      "invalid_scheme": "Die URL muss mit http:// oder https:// beginnen."
     },
     "abort": {
       "already_configured": "Diese PrintOps-Instanz ist bereits konfiguriert.",

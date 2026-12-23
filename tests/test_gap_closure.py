@@ -37,7 +37,8 @@ async def test_new_status_entities(
     assert hass.states.get("sensor.x1c_next_pause").state == "30"
     assert hass.states.get("sensor.x1c_next_pause").attributes["layer"] == 200
     assert hass.states.get("sensor.x1c_printable_objects").state == "3"
-    assert hass.states.get("binary_sensor.x1c_preheating_next_job").state == "unavailable"
+    # No queue preheat pending — off (not unavailable: the printer is connected)
+    assert hass.states.get("binary_sensor.x1c_preheating_next_job").state == "off"
     assert hass.states.get("binary_sensor.x1c_local_control_available").state == "on"
     assert hass.states.get("binary_sensor.x1c_ethernet").state == "off"
     assert hass.states.get("binary_sensor.x1c_camera_enabled").state == "on"

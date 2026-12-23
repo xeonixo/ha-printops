@@ -22,13 +22,19 @@ from homeassistant.const import (
     UnitOfTemperature,
     UnitOfTime,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import PrintOpsConfigEntry
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsAmsDeviceEntity, PrintOpsHubEntity, PrintOpsPlugEntity, PrintOpsPrinterEntity
+from .entity import (
+    PrintOpsAmsDeviceEntity,
+    PrintOpsHubEntity,
+    PrintOpsPlugEntity,
+    PrintOpsPrinterEntity,
+    setup_coordinator_entities,
+)
 from .models import MaintenanceOverview, PrinterLastPrint, PrinterStatus
 
 
@@ -315,8 +321,9 @@ class PrintOpsPrinterSensor(PrintOpsPrinterEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
+        # The base class already requires a connected status.
         status = self.status
-        return super().available and status is not None and self.entity_description.available_fn(status)
+        return super().available and self.entity_description.available_fn(status)
 
 
 class PrintOpsQueueSensor(PrintOpsHubEntity, SensorEntity):
@@ -411,8 +418,9 @@ class PrintOpsNozzleSensor(PrintOpsPrinterEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
+        # The base class already requires a connected status.
         status = self.status
-        return super().available and status is not None and self._nozzle_index < len(status.nozzles)
+        return super().available and self._nozzle_index < len(status.nozzles)
 
 
 class PrintOpsStatsSensor(PrintOpsHubEntity, SensorEntity):
@@ -862,10 +870,8 @@ async def async_setup_entry(
         PrintOpsQueueSensor(coordinator),
         PrintOpsNextQueueSensor(coordinator),
     ]
-    known_entities: set[str] = set()
 
-    @callback
-    def _async_add_printer_entities() -> None:
+    def build(known_entities: set[str]) -> list[CoordinatorEntity]:
         new: list[CoordinatorEntity] = []
 
         def _add_sensor(unique_id: str, factory: partial[CoordinatorEntity]) -> None:
@@ -939,9 +945,7 @@ async def async_setup_entry(
             "energy_today",
             partial(PrintOpsEnergyTodaySensor, coordinator),
         )
-        if new:
-            async_add_entities(new)
+        return new
 
-    _async_add_printer_entities()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_printer_entities))
+    setup_coordinator_entities(entry, async_add_entities, build)
     async_add_entities(entities)

@@ -396,5 +396,5 @@ async def test_maintenance_fetch_failures_degrade(
     async def _fail():
         raise PrintOpsError("no")
 
-    assert await coordinator._async_fetch_quietly("m", _auth_fail) == []
-    assert await coordinator._async_fetch_quietly("m", _fail) == []
+    assert await coordinator._async_fetch_quietly("m", _auth_fail, default=[]) == []
+    assert await coordinator._async_fetch_quietly("m", _fail, default=[]) == []

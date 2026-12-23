@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import PrintOpsConfigEntry
-from .api import PrintOpsAuthError, PrintOpsError
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsPrinterEntity
+from .entity import PrintOpsPrinterEntity, call_printops, setup_coordinator_entities
 
 SPEED_LEVELS: dict[str, int] = {"silent": 1, "standard": 2, "sport": 3, "ludicrous": 4}
 
@@ -39,13 +38,10 @@ class PrintOpsPrintSpeedSelect(PrintOpsPrinterEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         if option not in SPEED_LEVELS:
             raise ServiceValidationError(f"Unknown print speed: {option}")
-        try:
-            await self.coordinator.client.async_set_print_speed(self._printer_id, SPEED_LEVELS[option])
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_request_refresh()
+        await call_printops(
+            self.coordinator,
+            self.coordinator.client.async_set_print_speed(self._printer_id, SPEED_LEVELS[option]),
+        )
 
 
 class PrintOpsExtruderSelect(PrintOpsPrinterEntity, SelectEntity):
@@ -69,13 +65,10 @@ class PrintOpsExtruderSelect(PrintOpsPrinterEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         if option not in self._attr_options:
             raise ServiceValidationError(f"Unknown nozzle: {option}")
-        try:
-            await self.coordinator.client.async_select_extruder(self._printer_id, 1 if option == "left" else 0)
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_request_refresh()
+        await call_printops(
+            self.coordinator,
+            self.coordinator.client.async_select_extruder(self._printer_id, 1 if option == "left" else 0),
+        )
 
 
 class PrintOpsAirductSelect(PrintOpsPrinterEntity, SelectEntity):
@@ -99,13 +92,10 @@ class PrintOpsAirductSelect(PrintOpsPrinterEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         if option not in self._attr_options:
             raise ServiceValidationError(f"Unknown airduct mode: {option}")
-        try:
-            await self.coordinator.client.async_set_airduct_mode(self._printer_id, option)
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_request_refresh()
+        await call_printops(
+            self.coordinator,
+            self.coordinator.client.async_set_airduct_mode(self._printer_id, option),
+        )
 
 
 async def async_setup_entry(
@@ -115,10 +105,8 @@ async def async_setup_entry(
 ) -> None:
     """Set up selects per printer."""
     coordinator = entry.runtime_data
-    known: set[tuple[int, str]] = set()
 
-    @callback
-    def _async_add() -> None:
+    def build(known: set) -> list[SelectEntity]:
         new: list[SelectEntity] = []
         for printer_id in coordinator.data.printers:
             status = coordinator.data.statuses.get(printer_id)
@@ -136,8 +124,6 @@ async def async_setup_entry(
             if status is not None and status.airduct_mode is not None and (printer_id, "airduct_mode") not in known:
                 known.add((printer_id, "airduct_mode"))
                 new.append(PrintOpsAirductSelect(coordinator, printer_id))
-        if new:
-            async_add_entities(new)
+        return new
 
-    _async_add()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add))
+    setup_coordinator_entities(entry, async_add_entities, build)

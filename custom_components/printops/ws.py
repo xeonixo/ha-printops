@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import replace
 from typing import Any
 
 from aiohttp import ClientError, WSMsgType
@@ -12,7 +13,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import PrintOpsAuthError, PrintOpsError
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .models import PrinterStatus, PrintOpsData
+from .models import PrinterStatus
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -88,14 +89,19 @@ class PrintOpsWebSocket:
                         if msg.type == WSMsgType.TEXT:
                             try:
                                 self._handle_message(msg.json())
-                            except ValueError:
-                                _LOGGER.debug("Ignoring malformed WebSocket message")
+                            except (ValueError, KeyError, TypeError, AttributeError) as err:
+                                _LOGGER.debug(
+                                    "Ignoring malformed WebSocket message (%s)",
+                                    type(err).__name__,
+                                )
                         elif msg.type in (WSMsgType.CLOSE, WSMsgType.CLOSING, WSMsgType.CLOSED, WSMsgType.ERROR):
                             break
             except asyncio.CancelledError:
                 raise
             except (TimeoutError, ClientError) as err:
-                _LOGGER.debug("PrintOps WebSocket dropped, reconnecting: %s", err)
+                _LOGGER.debug(
+                    "PrintOps WebSocket dropped, reconnecting: %s", type(err).__name__
+                )
 
             if self._stopping:
                 return
@@ -140,17 +146,6 @@ class PrintOpsWebSocket:
             self._coordinator.async_dispatch_status_events(printer_id, old_status, new_status)
         statuses = dict(data.statuses)
         statuses[printer_id] = new_status
-        self._coordinator.async_set_updated_data(
-            PrintOpsData(
-                printers=data.printers,
-                statuses=statuses,
-                queue=data.queue,
-                plugs=data.plugs,
-                plug_statuses=data.plug_statuses,
-                maintenance=data.maintenance,
-                firmware=data.firmware,
-                stats=data.stats,
-                energy_today=data.energy_today,
-                camera_statuses=data.camera_statuses,
-            )
-        )
+        # dataclasses.replace keeps every other field — a hand-rolled
+        # constructor silently dropped fields (last_prints) on each push.
+        self._coordinator.async_set_updated_data(replace(data, statuses=statuses))

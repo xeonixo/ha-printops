@@ -56,7 +56,8 @@ class PrintOpsClient:
     def websocket_url(self) -> str:
         """URL of the live-update WebSocket (/api/v1/ws)."""
         scheme = "ws" if self._base_url.startswith("http://") else "wss"
-        return f"{scheme}://{self._base_url.split("://", 1)[1]}{API_PREFIX}/ws"
+        _, _, rest = self._base_url.partition("://")
+        return f"{scheme}://{rest}{API_PREFIX}/ws"
 
     async def _request(self, method: str, path: str, params: dict | None = None) -> Any:
         url = f"{self._base}{path}"
@@ -123,7 +124,10 @@ class PrintOpsClient:
         PrintOps instances that grant it.
         """
         data = await self._post("/auth/ws-token")
-        return data["token"]
+        token = data.get("token") if isinstance(data, dict) else None
+        if not token:
+            raise PrintOpsError("PrintOps returned no WebSocket token")
+        return token
 
     async def async_health(self) -> dict[str, Any]:
         """Ping endpoint used by the config flow to validate URL + key."""
@@ -131,7 +135,15 @@ class PrintOpsClient:
 
     async def async_get_printers(self) -> list[Printer]:
         data = await self._get("/printers/")
-        return [Printer.from_api(item) for item in data]
+        # Contain malformed records so one bad entry cannot fail the whole
+        # coordinator refresh (statuses are already contained per printer).
+        printers: list[Printer] = []
+        for item in data:
+            try:
+                printers.append(Printer.from_api(item))
+            except (KeyError, TypeError, AttributeError) as err:
+                _LOGGER.debug("Skipping malformed printer record: %s", err)
+        return printers
 
     async def async_get_printer_status(self, printer_id: int) -> PrinterStatus:
         data = await self._get(f"/printers/{printer_id}/status")
@@ -209,7 +221,7 @@ class PrintOpsClient:
 
     async def async_get_firmware_updates(self) -> list[FirmwareUpdate]:
         data = await self._get("/firmware/updates")
-        return [FirmwareUpdate.from_api(item) for data_key in ("updates",) for item in data.get(data_key) or []]
+        return [FirmwareUpdate.from_api(item) for item in data.get("updates") or []]
 
     # --- Printer hardware control (scope can_control_printer) ---
 

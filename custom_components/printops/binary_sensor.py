@@ -11,13 +11,13 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import PrintOpsConfigEntry
 from .const import PrinterState
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsPlugEntity, PrintOpsPrinterEntity
+from .entity import PrintOpsPlugEntity, PrintOpsPrinterEntity, firmware_info, setup_coordinator_entities
 from .models import PrinterStatus
 
 
@@ -93,8 +93,9 @@ PRINTER_BINARY_SENSORS: tuple[PrintOpsBinarySensorDescription, ...] = (
         key="queue_preheat",
         translation_key="queue_preheat",
         icon="mdi:radiator",
+        # queue_preheat is a status object while a preheat is queued and
+        # None otherwise — off means connected without a pending preheat.
         is_on_fn=lambda s: s.queue_preheat is not None,
-        available_fn=lambda s: s.queue_preheat is not None,
     ),
     PrintOpsBinarySensorDescription(
         key="local_control",
@@ -167,9 +168,7 @@ class PrintOpsFirmwareUpdateBinarySensor(PrintOpsPrinterEntity, BinarySensorEnti
         self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_firmware_update"
 
     def _update_info(self) -> Any:
-        return next(
-            (f for f in self.coordinator.data.firmware if f.printer_id == self._printer_id), None
-        )
+        return firmware_info(self.coordinator, self._printer_id)
 
     @property
     def is_on(self) -> bool | None:
@@ -231,16 +230,13 @@ async def async_setup_entry(
 ) -> None:
     """Set up PrintOps binary sensors."""
     coordinator = entry.runtime_data
-
-    known_printers: set[int] = set()
     known_plugs: set[int] = set()
 
-    @callback
-    def _async_add_entities() -> None:
+    def build(known: set) -> list[BinarySensorEntity]:
         new: list[BinarySensorEntity] = []
         for printer_id in coordinator.data.printers:
-            if printer_id not in known_printers:
-                known_printers.add(printer_id)
+            if printer_id not in known:
+                known.add(printer_id)
                 new.extend(
                     PrintOpsPrinterBinarySensor(coordinator, printer_id, description)
                     for description in PRINTER_BINARY_SENSORS
@@ -251,8 +247,6 @@ async def async_setup_entry(
             if plug.id not in known_plugs:
                 known_plugs.add(plug.id)
                 new.append(PrintOpsPlugBinarySensor(coordinator, plug.id))
-        if new:
-            async_add_entities(new)
+        return new
 
-    _async_add_entities()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add_entities))
+    setup_coordinator_entities(entry, async_add_entities, build)

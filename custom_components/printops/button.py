@@ -2,20 +2,15 @@
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Awaitable
 
 from homeassistant.components.button import ButtonEntity
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import PrintOpsConfigEntry
-from .api import PrintOpsAuthError, PrintOpsError
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsPrinterEntity
-
-_LOGGER = logging.getLogger(__name__)
+from .entity import PrintOpsPrinterEntity, call_printops, setup_coordinator_entities
 
 
 class PrintOpsActionButton(PrintOpsPrinterEntity, ButtonEntity):
@@ -34,13 +29,7 @@ class PrintOpsActionButton(PrintOpsPrinterEntity, ButtonEntity):
         self._action = action
 
     async def async_press(self) -> None:
-        try:
-            await self._action(self._printer_id)
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_request_refresh()
+        await call_printops(self.coordinator, self._action(self._printer_id))
 
 
 async def async_setup_entry(
@@ -51,7 +40,6 @@ async def async_setup_entry(
     """Set up action buttons per printer."""
     coordinator = entry.runtime_data
     client = coordinator.client
-    known: set[int] = set()
 
     BUTTONS = (
         ("pause_print_button", lambda pid: client.async_pause_print(pid)),
@@ -64,8 +52,7 @@ async def async_setup_entry(
         ("disconnect_printer", lambda pid: client.async_disconnect_printer(pid)),
     )
 
-    @callback
-    def _async_add() -> None:
+    def build(known: set) -> list[ButtonEntity]:
         new = [
             PrintOpsActionButton(coordinator, printer_id, translation_key, action)
             for printer_id in coordinator.data.printers
@@ -73,8 +60,6 @@ async def async_setup_entry(
             for translation_key, action in BUTTONS
         ]
         known.update(coordinator.data.printers)
-        if new:
-            async_add_entities(new)
+        return new
 
-    _async_add()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add))
+    setup_coordinator_entities(entry, async_add_entities, build)

@@ -5,15 +5,14 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import PrintOpsConfigEntry
-from .api import PrintOpsAuthError, PrintOpsError
 from .const import PrinterState
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsPlugEntity, PrintOpsPrinterEntity
+from .entity import PrintOpsPlugEntity, PrintOpsPrinterEntity, call_printops, setup_coordinator_entities
 
 
 class PrintOpsAmsBackupSwitch(PrintOpsPrinterEntity, SwitchEntity):
@@ -34,13 +33,9 @@ class PrintOpsAmsBackupSwitch(PrintOpsPrinterEntity, SwitchEntity):
         return status.ams_filament_backup
 
     async def _async_set(self, on: bool) -> None:
-        try:
-            await self.coordinator.client.async_set_ams_backup(self._printer_id, on)
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_request_refresh()
+        await call_printops(
+            self.coordinator, self.coordinator.client.async_set_ams_backup(self._printer_id, on)
+        )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._async_set(True)
@@ -56,12 +51,10 @@ async def async_setup_entry(
 ) -> None:
     """Set up PrintOps switches."""
     coordinator = entry.runtime_data
-    known: set[int] = set()
-    known_plugs: set[int] = set()
     known_backup: set[int] = set()
+    known_plugs: set[int] = set()
 
-    @callback
-    def _async_add() -> None:
+    def build(known: set) -> list[SwitchEntity]:
         new: list[SwitchEntity] = [
             PrintOpsChamberLightSwitch(coordinator, printer_id)
             for printer_id in coordinator.data.printers
@@ -83,11 +76,9 @@ async def async_setup_entry(
                 known_plugs.add(plug.id)
                 if plug.plug_type != "mqtt":
                     new.append(PrintOpsPlugSwitch(coordinator, plug.id))
-        if new:
-            async_add_entities(new)
+        return new
 
-    _async_add()
-    entry.async_on_unload(coordinator.async_add_listener(_async_add))
+    setup_coordinator_entities(entry, async_add_entities, build)
 
 
 class PrintOpsPlugSwitch(PrintOpsPlugEntity, SwitchEntity):
@@ -121,13 +112,10 @@ class PrintOpsPlugSwitch(PrintOpsPlugEntity, SwitchEntity):
         await self._async_control("off")
 
     async def _async_control(self, action: str) -> None:
-        try:
-            await self.coordinator.client.async_control_plug(self._plug_id, action)
-        except PrintOpsAuthError as err:
-            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
-        except PrintOpsError as err:
-            raise HomeAssistantError(str(err)) from err
-        await self.coordinator.async_request_refresh()
+        await call_printops(
+            self.coordinator,
+            self.coordinator.client.async_control_plug(self._plug_id, action),
+        )
 
 
 class PrintOpsChamberLightSwitch(PrintOpsPrinterEntity, SwitchEntity):
@@ -148,9 +136,11 @@ class PrintOpsChamberLightSwitch(PrintOpsPrinterEntity, SwitchEntity):
         return status.chamber_light
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.client.async_set_chamber_light(self._printer_id, True)
-        await self.coordinator.async_request_refresh()
+        await call_printops(
+            self.coordinator, self.coordinator.client.async_set_chamber_light(self._printer_id, True)
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.client.async_set_chamber_light(self._printer_id, False)
-        await self.coordinator.async_request_refresh()
+        await call_printops(
+            self.coordinator, self.coordinator.client.async_set_chamber_light(self._printer_id, False)
+        )
