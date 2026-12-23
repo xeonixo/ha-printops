@@ -101,6 +101,38 @@
           "description": "The PrintOps instance the queue item belongs to. Defaults to the first configured instance."
         }
       }
+    },
+    "start_drying": {
+      "name": "Start AMS drying",
+      "description": "Starts a drying cycle on the selected AMS unit.",
+      "fields": {
+        "device_id": {
+          "name": "AMS unit",
+          "description": "The PrintOps AMS unit to dry (select the AMS device, not the printer)."
+        },
+        "temp": {
+          "name": "Temperature (°C)",
+          "description": "Drying temperature, 45-85 °C."
+        },
+        "duration": {
+          "name": "Duration (hours)",
+          "description": "Drying duration, 1-24 hours."
+        },
+        "rotate_tray": {
+          "name": "Rotate tray",
+          "description": "Rotate the AMS tray during drying (AMS HT only)."
+        }
+      }
+    },
+    "stop_drying": {
+      "name": "Stop AMS drying",
+      "description": "Stops the drying cycle on the selected AMS unit.",
+      "fields": {
+        "device_id": {
+          "name": "AMS unit",
+          "description": "The PrintOps AMS unit to stop drying (select the AMS device, not the printer)."
+        }
+      }
     }
   },
   "entity": {
@@ -161,6 +193,51 @@
       },
       "ams_dry_time": {
         "name": "Drying time remaining"
+      },
+      "chamber_target": {
+        "name": "Chamber target"
+      },
+      "active_nozzle": {
+        "name": "Active nozzle"
+      },
+      "active_tray": {
+        "name": "Active tray"
+      },
+      "cooling_fan_speed": {
+        "name": "Cooling fan speed"
+      },
+      "aux_fan_speed": {
+        "name": "Auxiliary fan speed"
+      },
+      "chamber_fan_speed": {
+        "name": "Chamber fan speed"
+      },
+      "heatbreak_fan_speed": {
+        "name": "Heatbreak fan speed"
+      },
+      "maintenance_due": {
+        "name": "Maintenance due"
+      },
+      "maintenance_warning": {
+        "name": "Maintenance warnings"
+      },
+      "next_queue_item": {
+        "name": "Next queue item"
+      },
+      "ams_dry_status": {
+        "name": "Drying status"
+      },
+      "ams_dry_target_temp": {
+        "name": "Drying target temperature"
+      },
+      "plug_power": {
+        "name": "Power"
+      },
+      "plug_energy_today": {
+        "name": "Energy today"
+      },
+      "plug_energy_total": {
+        "name": "Energy total"
       }
     },
     "binary_sensor": {
@@ -184,16 +261,35 @@
       },
       "plug_state": {
         "name": "Power"
+      },
+      "awaiting_plate_clear": {
+        "name": "Awaiting plate clear"
+      },
+      "firmware_update": {
+        "name": "Firmware update"
       }
     },
     "switch": {
       "chamber_light": {
         "name": "Chamber light"
+      },
+      "plug_switch": {
+        "name": "Power switch"
       }
     },
     "image": {
       "cover": {
         "name": "Cover image"
+      }
+    },
+    "button": {
+      "clear_plate": {
+        "name": "Clear plate"
+      }
+    },
+    "select": {
+      "print_speed": {
+        "name": "Print speed"
       }
     }
   }

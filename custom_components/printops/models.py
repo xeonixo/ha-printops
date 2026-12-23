@@ -58,6 +58,8 @@ class AmsUnit:
     humidity: int | None
     temperature: float | None
     dry_time: int | None
+    dry_status: int | None
+    dry_target_temp: int | None
     is_ams_ht: bool
     trays: list[AmsTray]
 
@@ -68,6 +70,8 @@ class AmsUnit:
             humidity=data.get("humidity"),
             temperature=data.get("temp"),
             dry_time=data.get("dry_time"),
+            dry_status=data.get("dry_status"),
+            dry_target_temp=data.get("dry_target_temp"),
             is_ams_ht=bool(data.get("is_ams_ht", False)),
             trays=[AmsTray.from_api(t) for t in data.get("tray") or []],
         )
@@ -96,6 +100,14 @@ class PrinterStatus:
     stage_name: str | None
     ams: list[AmsUnit]
     vt_tray: list[AmsTray]
+    awaiting_plate_clear: bool
+    speed_level: int | None
+    cooling_fan_speed: int | None
+    big_fan1_speed: int | None
+    big_fan2_speed: int | None
+    heatbreak_fan_speed: int | None
+    active_extruder: int | None
+    tray_now: int | None
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> PrinterStatus:
@@ -119,6 +131,14 @@ class PrinterStatus:
             stage_name=data.get("stg_cur_name"),
             ams=[AmsUnit.from_api(u) for u in data.get("ams") or []],
             vt_tray=[AmsTray.from_api(t) for t in data.get("vt_tray") or []],
+            awaiting_plate_clear=bool(data.get("awaiting_plate_clear", False)),
+            speed_level=data.get("speed_level"),
+            cooling_fan_speed=data.get("cooling_fan_speed"),
+            big_fan1_speed=data.get("big_fan1_speed"),
+            big_fan2_speed=data.get("big_fan2_speed"),
+            heatbreak_fan_speed=data.get("heatbreak_fan_speed"),
+            active_extruder=data.get("active_extruder"),
+            tray_now=data.get("tray_now"),
         )
 
 
@@ -129,6 +149,8 @@ class QueueItem:
     id: int
     printer_id: int | None
     status: str
+    name: str | None
+    waiting_reason: str | None
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> QueueItem:
@@ -136,6 +158,8 @@ class QueueItem:
             id=data["id"],
             printer_id=data.get("printer_id"),
             status=data.get("status", "pending"),
+            name=data.get("archive_name"),
+            waiting_reason=data.get("waiting_reason"),
         )
 
 
@@ -147,6 +171,8 @@ class SmartPlug:
     name: str
     printer_id: int | None
     last_state: str | None
+    plug_type: str
+    controls_printer_power: bool
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> SmartPlug:
@@ -155,6 +181,83 @@ class SmartPlug:
             name=data["name"],
             printer_id=data.get("printer_id"),
             last_state=data.get("last_state"),
+            plug_type=data.get("plug_type", "tasmota"),
+            controls_printer_power=bool(data.get("controls_printer_power", False)),
+        )
+
+
+@dataclass(frozen=True)
+class PlugEnergy:
+    """Energy data from GET /api/v1/smart-plugs/{id}/status."""
+
+    power: float | None
+    today: float | None
+    total: float | None
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> PlugEnergy:
+        return cls(
+            power=data.get("power"),
+            today=data.get("today"),
+            total=data.get("total"),
+        )
+
+
+@dataclass(frozen=True)
+class PlugStatus:
+    """Status of one smart plug as returned by GET /smart-plugs/{id}/status."""
+
+    plug_id: int
+    state: str | None
+    reachable: bool
+    energy: PlugEnergy | None
+
+    @classmethod
+    def from_api(cls, plug_id: int, data: dict[str, Any]) -> PlugStatus:
+        energy = data.get("energy")
+        return cls(
+            plug_id=plug_id,
+            state=data.get("state"),
+            reachable=bool(data.get("reachable", False)),
+            energy=PlugEnergy.from_api(energy) if energy else None,
+        )
+
+
+@dataclass(frozen=True)
+class MaintenanceOverview:
+    """One entry of GET /api/v1/maintenance/overview."""
+
+    printer_id: int
+    due_count: int
+    warning_count: int
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> MaintenanceOverview:
+        return cls(
+            printer_id=data["printer_id"],
+            due_count=data.get("due_count", 0),
+            warning_count=data.get("warning_count", 0),
+        )
+
+
+@dataclass(frozen=True)
+class FirmwareUpdate:
+    """One entry of GET /api/v1/firmware/updates."""
+
+    printer_id: int
+    printer_name: str
+    current_version: str | None
+    latest_version: str | None
+    update_available: bool
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> FirmwareUpdate:
+        return cls(
+            printer_id=data["printer_id"],
+            printer_name=data.get("printer_name", ""),
+            current_version=data.get("current_version"),
+            latest_version=data.get("latest_version"),
+            update_available=bool(data.get("update_available", False)),
         )
 
 
@@ -166,7 +269,15 @@ class PrintOpsData:
     statuses: dict[int, PrinterStatus] = field(default_factory=dict)
     queue: list[QueueItem] = field(default_factory=list)
     plugs: list[SmartPlug] = field(default_factory=list)
+    plug_statuses: dict[int, PlugStatus] = field(default_factory=dict)
+    maintenance: list[MaintenanceOverview] = field(default_factory=list)
+    firmware: list[FirmwareUpdate] = field(default_factory=list)
 
     @property
     def pending_queue(self) -> list[QueueItem]:
         return [item for item in self.queue if item.status == "pending"]
+
+    @property
+    def next_queue_item(self) -> QueueItem | None:
+        """The first pending queue entry, or None when the queue is idle."""
+        return next(iter(self.pending_queue), None)

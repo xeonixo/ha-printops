@@ -16,6 +16,8 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    UnitOfEnergy,
+    UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
 )
@@ -25,8 +27,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import PrintOpsConfigEntry
 from .coordinator import PrintOpsDataUpdateCoordinator
-from .entity import PrintOpsAmsDeviceEntity, PrintOpsHubEntity, PrintOpsPrinterEntity
-from .models import PrinterStatus
+from .entity import PrintOpsAmsDeviceEntity, PrintOpsHubEntity, PrintOpsPlugEntity, PrintOpsPrinterEntity
+from .models import MaintenanceOverview, PrinterStatus
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -36,6 +38,13 @@ class PrintOpsSensorDescription(SensorEntityDescription):
     value_fn: Callable[[PrinterStatus], Any]
     attrs_fn: Callable[[PrinterStatus], dict[str, Any]] | None = None
     available_fn: Callable[[PrinterStatus], bool] = lambda status: True
+
+
+@dataclass(frozen=True, kw_only=True)
+class PrintOpsMaintenanceDescription(SensorEntityDescription):
+    """Describes a per-printer maintenance sensor."""
+
+    value_fn: Callable[[MaintenanceOverview], Any]
 
 
 def _temp(key: str) -> Callable[[PrinterStatus], Any]:
@@ -124,6 +133,64 @@ PRINTER_SENSORS: tuple[PrintOpsSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=_temp("chamber"),
         available_fn=_has_temp("chamber"),
+    ),
+    PrintOpsSensorDescription(
+        key="chamber_target",
+        translation_key="chamber_target",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        value_fn=_temp("chamber_target"),
+        available_fn=_has_temp("chamber_target"),
+    ),
+    PrintOpsSensorDescription(
+        key="active_nozzle",
+        translation_key="active_nozzle",
+        icon="mdi:printer-3d-nozzle",
+        value_fn=lambda s: "left" if s.active_extruder == 1 else "right" if s.active_extruder == 0 else None,
+        available_fn=lambda s: s.active_extruder is not None,
+    ),
+    PrintOpsSensorDescription(
+        key="active_tray",
+        translation_key="active_tray",
+        icon="mdi:alpha-s-circle-outline",
+        value_fn=lambda s: s.tray_now,
+        available_fn=lambda s: s.tray_now is not None,
+    ),
+    PrintOpsSensorDescription(
+        key="cooling_fan_speed",
+        translation_key="cooling_fan_speed",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:fan",
+        value_fn=lambda s: s.cooling_fan_speed,
+        available_fn=lambda s: s.cooling_fan_speed is not None,
+    ),
+    PrintOpsSensorDescription(
+        key="aux_fan_speed",
+        translation_key="aux_fan_speed",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:fan-chevron-up",
+        value_fn=lambda s: s.big_fan1_speed,
+        available_fn=lambda s: s.big_fan1_speed is not None,
+    ),
+    PrintOpsSensorDescription(
+        key="chamber_fan_speed",
+        translation_key="chamber_fan_speed",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:fan",
+        value_fn=lambda s: s.big_fan2_speed,
+        available_fn=lambda s: s.big_fan2_speed is not None,
+    ),
+    PrintOpsSensorDescription(
+        key="heatbreak_fan_speed",
+        translation_key="heatbreak_fan_speed",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:fan",
+        value_fn=lambda s: s.heatbreak_fan_speed,
+        available_fn=lambda s: s.heatbreak_fan_speed is not None,
     ),
     PrintOpsSensorDescription(
         key="wifi_signal",
@@ -243,6 +310,126 @@ class PrintOpsQueueSensor(PrintOpsHubEntity, SensorEntity):
             "printing": sum(1 for i in self.coordinator.data.queue if i.status == "printing"),
             "total": len(self.coordinator.data.queue),
         }
+
+
+class PrintOpsNextQueueSensor(PrintOpsHubEntity, SensorEntity):
+    """Name, ID and waiting reason of the next pending queue item."""
+
+    entity_description = SensorEntityDescription(
+        key="next_queue_item",
+        translation_key="next_queue_item",
+        icon="mdi:playlist-play",
+    )
+
+    def __init__(self, coordinator: PrintOpsDataUpdateCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_next_queue_item"
+
+    @property
+    def native_value(self) -> Any:
+        item = self.coordinator.data.next_queue_item
+        if item is None:
+            return None
+        return item.name or str(item.id)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        item = self.coordinator.data.next_queue_item
+        if item is None:
+            return {}
+        return {
+            "id": item.id,
+            "waiting_reason": item.waiting_reason,
+            "printer_id": item.printer_id,
+            "status": item.status,
+        }
+
+
+class PrintOpsMaintenanceSensor(PrintOpsPrinterEntity, SensorEntity):
+    """A slowly-updated per-printer count from the maintenance overview."""
+
+    entity_description: PrintOpsMaintenanceDescription
+
+    def __init__(
+        self,
+        coordinator: PrintOpsDataUpdateCoordinator,
+        printer_id: int,
+        description: PrintOpsMaintenanceDescription,
+    ) -> None:
+        super().__init__(coordinator, printer_id)
+        self.entity_description = description
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_{description.key}"
+
+    @property
+    def native_value(self) -> Any:
+        entry = next(
+            (m for m in self.coordinator.data.maintenance if m.printer_id == self._printer_id), None
+        )
+        if entry is None:
+            return None
+        return self.entity_description.value_fn(entry)
+
+
+class PrintOpsPlugPowerSensor(PrintOpsPlugEntity, SensorEntity):
+    """Current power draw of a smart plug."""
+
+    entity_description = SensorEntityDescription(
+        key="plug_power",
+        translation_key="plug_power",
+        device_class=SensorDeviceClass.POWER,
+        native_unit_of_measurement=UnitOfPower.WATT,
+        state_class=SensorStateClass.MEASUREMENT,
+    )
+
+    def __init__(self, coordinator: PrintOpsDataUpdateCoordinator, plug_id: int) -> None:
+        super().__init__(coordinator, plug_id)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_plug_{plug_id}_power"
+
+    @property
+    def plug_status(self) -> Any:
+        return self.coordinator.data.plug_statuses.get(self._plug_id)
+
+    @property
+    def native_value(self) -> Any:
+        status = self.plug_status
+        if status is None or status.energy is None:
+            return None
+        return status.energy.power
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.plug_status is not None
+
+
+class PrintOpsPlugEnergySensor(PrintOpsPlugEntity, SensorEntity):
+    """Energy counters of a smart plug (today or total, in kWh)."""
+
+    def __init__(
+        self,
+        coordinator: PrintOpsDataUpdateCoordinator,
+        plug_id: int,
+        description: SensorEntityDescription,
+    ) -> None:
+        super().__init__(coordinator, plug_id)
+        self.entity_description = description
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_plug_{plug_id}_{description.key}"
+
+    @property
+    def plug_status(self) -> Any:
+        return self.coordinator.data.plug_statuses.get(self._plug_id)
+
+    @property
+    def native_value(self) -> Any:
+        status = self.plug_status
+        if status is None or status.energy is None:
+            return None
+        if self.entity_description.key == "plug_energy_today":
+            return status.energy.today
+        return status.energy.total
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.plug_status is not None
 
 
 class PrintOpsAmsSensor(PrintOpsAmsDeviceEntity, SensorEntity):
@@ -390,6 +577,54 @@ AMS_SENSORS: tuple[PrintOpsSensorDescription, ...] = (
         icon="mdi:tumble-dryer",
         value_fn=lambda unit: unit.dry_time or None,
     ),
+    PrintOpsSensorDescription(
+        key="dry_status",
+        translation_key="ams_dry_status",
+        icon="mdi:tumble-dryer",
+        value_fn=lambda unit: unit.dry_status,
+    ),
+    PrintOpsSensorDescription(
+        key="dry_target_temp",
+        translation_key="ams_dry_target_temp",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        value_fn=lambda unit: unit.dry_target_temp,
+    ),
+)
+
+
+MAINTENANCE_SENSORS: tuple[PrintOpsMaintenanceDescription, ...] = (
+    PrintOpsMaintenanceDescription(
+        key="maintenance_due",
+        translation_key="maintenance_due",
+        icon="mdi:wrench-check",
+        value_fn=lambda m: m.due_count,
+    ),
+    PrintOpsMaintenanceDescription(
+        key="maintenance_warning",
+        translation_key="maintenance_warning",
+        icon="mdi:wrench-clock",
+        value_fn=lambda m: m.warning_count,
+    ),
+)
+
+PLUG_ENERGY_SENSORS: tuple[SensorEntityDescription, ...] = (
+    SensorEntityDescription(
+        key="plug_energy_today",
+        translation_key="plug_energy_today",
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        icon="mdi:counter",
+    ),
+    SensorEntityDescription(
+        key="plug_energy_total",
+        translation_key="plug_energy_total",
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        icon="mdi:counter",
+    ),
 )
 
 
@@ -402,6 +637,7 @@ async def async_setup_entry(
     coordinator = entry.runtime_data
     entities: list[CoordinatorEntity] = [
         PrintOpsQueueSensor(coordinator),
+        PrintOpsNextQueueSensor(coordinator),
     ]
     known_entities: set[str] = set()
 
@@ -420,6 +656,11 @@ async def async_setup_entry(
                 _add_sensor(
                     f"{printer_id}_{description.key}",
                     partial(PrintOpsPrinterSensor, coordinator, printer_id, description),
+                )
+            for description in MAINTENANCE_SENSORS:
+                _add_sensor(
+                    f"{printer_id}_{description.key}",
+                    partial(PrintOpsMaintenanceSensor, coordinator, printer_id, description),
                 )
             if status is not None and ("nozzle_2" in status.temperatures or "nozzle_2_target" in status.temperatures):
                 for description in NOZZLE_2_SENSORS:
@@ -444,6 +685,16 @@ async def async_setup_entry(
                         f"{printer_id}_ams_{unit.id}_slot_{tray.id}",
                         partial(PrintOpsAmsSlotSensor, coordinator, printer_id, unit.id, tray.id),
                     )
+        for plug in coordinator.data.plugs:
+            _add_sensor(
+                f"plug_{plug.id}_power",
+                partial(PrintOpsPlugPowerSensor, coordinator, plug.id),
+            )
+            for description in PLUG_ENERGY_SENSORS:
+                _add_sensor(
+                    f"plug_{plug.id}_{description.key}",
+                    partial(PrintOpsPlugEnergySensor, coordinator, plug.id, description),
+                )
         if new:
             async_add_entities(new)
 

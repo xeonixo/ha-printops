@@ -7,7 +7,16 @@ from typing import Any
 
 import aiohttp
 
-from .models import Printer, PrinterStatus, PrintOpsData, QueueItem, SmartPlug
+from .models import (
+    FirmwareUpdate,
+    MaintenanceOverview,
+    PlugStatus,
+    Printer,
+    PrinterStatus,
+    PrintOpsData,
+    QueueItem,
+    SmartPlug,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,9 +47,16 @@ class PrintOpsClient:
         timeout: int = DEFAULT_TIMEOUT,
     ) -> None:
         self._session = session
-        self._base = base_url.rstrip("/") + API_PREFIX
+        self._base_url = base_url.rstrip("/")
+        self._base = self._base_url + API_PREFIX
         self._headers = {"X-API-Key": api_key, "Accept": "application/json"}
         self._timeout = aiohttp.ClientTimeout(total=timeout)
+
+    @property
+    def websocket_url(self) -> str:
+        """URL of the live-update WebSocket (/api/v1/ws)."""
+        scheme = "ws" if self._base_url.startswith("http://") else "wss"
+        return f"{scheme}://{self._base_url.split("://", 1)[1]}{API_PREFIX}/ws"
 
     async def _request(self, method: str, path: str, params: dict | None = None) -> Any:
         url = f"{self._base}{path}"
@@ -84,6 +100,30 @@ class PrintOpsClient:
 
     async def _post(self, path: str, params: dict | None = None) -> Any:
         return await self._request("POST", path, params=params)
+
+    async def _post_json(self, path: str, payload: dict) -> Any:
+        """POST a JSON body (the client sends headers for the JSON content type)."""
+        url = f"{self._base}{path}"
+        headers = {**self._headers, "Content-Type": "application/json"}
+        try:
+            async with self._session.request("POST", url, headers=headers, json=payload, timeout=self._timeout) as resp:
+                if resp.status in (401, 403):
+                    raise PrintOpsAuthError(f"API key rejected ({resp.status})")
+                resp.raise_for_status()
+                return await resp.json()
+        except PrintOpsAuthError:
+            raise
+        except (TimeoutError, aiohttp.ClientError) as err:
+            raise PrintOpsConnectionError(f"Cannot reach PrintOps: {err}") from err
+
+    async def async_get_ws_token(self) -> str:
+        """Mint a WebSocket token (POST /auth/ws-token).
+
+        Requires the websocket connect permission; read-only keys work on
+        PrintOps instances that grant it.
+        """
+        data = await self._post("/auth/ws-token")
+        return data["token"]
 
     async def async_health(self) -> dict[str, Any]:
         """Ping endpoint used by the config flow to validate URL + key."""
@@ -131,6 +171,46 @@ class PrintOpsClient:
     async def async_cancel_queue_item(self, item_id: int) -> None:
         await self._post(f"/queue/{item_id}/cancel")
 
+    async def async_clear_plate(self, printer_id: int) -> None:
+        """Acknowledge a cleared build plate so the next queued print starts."""
+        await self._post(f"/printers/{printer_id}/clear-plate")
+
+    async def async_start_drying(
+        self, printer_id: int, ams_id: int, temp: int, duration: int, filament: str = "", rotate_tray: bool = False
+    ) -> None:
+        """Start an AMS drying cycle (temp 45-85 °C, duration 1-24 h)."""
+        await self._post(
+            f"/printers/{printer_id}/drying/start",
+            params={
+                "ams_id": str(ams_id),
+                "temp": str(temp),
+                "duration": str(duration),
+                "filament": filament,
+                "rotate_tray": "true" if rotate_tray else "false",
+            },
+        )
+
+    async def async_stop_drying(self, printer_id: int, ams_id: int) -> None:
+        await self._post(f"/printers/{printer_id}/drying/stop", params={"ams_id": str(ams_id)})
+
+    async def async_get_plug_status(self, plug_id: int) -> PlugStatus:
+        data = await self._get(f"/smart-plugs/{plug_id}/status")
+        return PlugStatus.from_api(plug_id, data)
+
+    async def async_control_plug(self, plug_id: int, action: str) -> None:
+        """Switch a smart plug on/off (POST /smart-plugs/{id}/control)."""
+        if action not in ("on", "off", "toggle"):
+            raise ValueError(f"Invalid plug action: {action}")
+        await self._post_json(f"/smart-plugs/{plug_id}/control", {"action": action})
+
+    async def async_get_maintenance_overview(self) -> list[MaintenanceOverview]:
+        data = await self._get("/maintenance/overview")
+        return [MaintenanceOverview.from_api(item) for item in data]
+
+    async def async_get_firmware_updates(self) -> list[FirmwareUpdate]:
+        data = await self._get("/firmware/updates")
+        return [FirmwareUpdate.from_api(item) for data_key in ("updates",) for item in data.get(data_key) or []]
+
     async def async_fetch_all(self) -> PrintOpsData:
         """Fetch printers, all printer statuses, queue and plugs in parallel."""
         import asyncio as _asyncio
@@ -150,9 +230,22 @@ class PrintOpsClient:
                 statuses[result.printer_id] = result
             elif isinstance(result, Exception):
                 _LOGGER.debug("Status fetch failed for one printer: %s", result)
+
+        plug_statuses_raw = await _asyncio.gather(
+            *(self.async_get_plug_status(plug.id) for plug in plugs),
+            return_exceptions=True,
+        )
+        plug_statuses: dict[int, PlugStatus] = {}
+        for plug, result in zip(plugs, plug_statuses_raw, strict=False):
+            if isinstance(result, PlugStatus):
+                plug_statuses[plug.id] = result
+            elif isinstance(result, Exception):
+                _LOGGER.debug("Plug status fetch failed for plug %s: %s", plug.id, result)
+
         return PrintOpsData(
             printers={p.id: p for p in printers},
             statuses=statuses,
             queue=list(queue),
             plugs=list(plugs),
+            plug_statuses=plug_statuses,
         )

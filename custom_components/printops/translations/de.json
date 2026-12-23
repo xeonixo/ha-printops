@@ -101,6 +101,38 @@
           "description": "Die PrintOps-Instanz, zu der der Eintrag gehört. Standard ist die erste konfigurierte Instanz."
         }
       }
+    },
+    "start_drying": {
+      "name": "AMS-Trocknung starten",
+      "description": "Startet einen Trocknungszyklus auf der ausgewählten AMS-Einheit.",
+      "fields": {
+        "device_id": {
+          "name": "AMS-Einheit",
+          "description": "Die PrintOps-AMS-Einheit (das AMS-Gerät auswählen, nicht den Drucker)."
+        },
+        "temp": {
+          "name": "Temperatur (°C)",
+          "description": "Trocknungstemperatur, 45–85 °C."
+        },
+        "duration": {
+          "name": "Dauer (Stunden)",
+          "description": "Trocknungsdauer, 1–24 Stunden."
+        },
+        "rotate_tray": {
+          "name": "Schale rotieren",
+          "description": "AMS-Schale während der Trocknung rotieren (nur AMS HT)."
+        }
+      }
+    },
+    "stop_drying": {
+      "name": "AMS-Trocknung stoppen",
+      "description": "Stoppt den Trocknungszyklus auf der ausgewählten AMS-Einheit.",
+      "fields": {
+        "device_id": {
+          "name": "AMS-Einheit",
+          "description": "Die PrintOps-AMS-Einheit (das AMS-Gerät auswählen, nicht den Drucker)."
+        }
+      }
     }
   },
   "entity": {
@@ -161,6 +193,51 @@
       },
       "ams_dry_time": {
         "name": "Verbleibende Trocknungszeit"
+      },
+      "chamber_target": {
+        "name": "Kammerziel"
+      },
+      "active_nozzle": {
+        "name": "Aktive Düse"
+      },
+      "active_tray": {
+        "name": "Aktiver Slot"
+      },
+      "cooling_fan_speed": {
+        "name": "Bauteillüfter"
+      },
+      "aux_fan_speed": {
+        "name": "Zusatzlüfter"
+      },
+      "chamber_fan_speed": {
+        "name": "Kammerlüfter"
+      },
+      "heatbreak_fan_speed": {
+        "name": "Heatbreak-Lüfter"
+      },
+      "maintenance_due": {
+        "name": "Fällige Wartung"
+      },
+      "maintenance_warning": {
+        "name": "Wartungswarnungen"
+      },
+      "next_queue_item": {
+        "name": "Nächster Warteschlangeneintrag"
+      },
+      "ams_dry_status": {
+        "name": "Trocknungsstatus"
+      },
+      "ams_dry_target_temp": {
+        "name": "Trocknungs-Zieltemperatur"
+      },
+      "plug_power": {
+        "name": "Leistung"
+      },
+      "plug_energy_today": {
+        "name": "Energie heute"
+      },
+      "plug_energy_total": {
+        "name": "Energie gesamt"
       }
     },
     "binary_sensor": {
@@ -184,16 +261,35 @@
       },
       "plug_state": {
         "name": "Strom"
+      },
+      "awaiting_plate_clear": {
+        "name": "Wartet auf freies Druckbett"
+      },
+      "firmware_update": {
+        "name": "Firmware-Update"
       }
     },
     "switch": {
       "chamber_light": {
         "name": "Kammerlicht"
+      },
+      "plug_switch": {
+        "name": "Steckdose"
       }
     },
     "image": {
       "cover": {
         "name": "Titelbild"
+      }
+    },
+    "button": {
+      "clear_plate": {
+        "name": "Druckbett freigeben"
+      }
+    },
+    "select": {
+      "print_speed": {
+        "name": "Druckgeschwindigkeit"
       }
     }
   }

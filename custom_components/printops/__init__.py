@@ -14,22 +14,32 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from . import ws as printops_ws
 from .api import PrintOpsAuthError, PrintOpsClient, PrintOpsError
 from .const import (
+    ATTR_DURATION,
     ATTR_ITEM_ID,
     ATTR_MODE,
     ATTR_ON,
+    ATTR_ROTATE_TRAY,
     ATTR_SKIP_FILAMENT_CHECK,
+    ATTR_TEMP,
     CONF_API_KEY,
     CONF_URL,
     DOMAIN,
+    DRYING_MAX_DURATION,
+    DRYING_MAX_TEMP,
+    DRYING_MIN_DURATION,
+    DRYING_MIN_TEMP,
     PLATFORMS,
     SERVICE_CANCEL_QUEUE_ITEM,
     SERVICE_PAUSE_PRINT,
     SERVICE_RESUME_PRINT,
     SERVICE_SET_CHAMBER_LIGHT,
     SERVICE_SET_PRINT_SPEED,
+    SERVICE_START_DRYING,
     SERVICE_START_QUEUE_ITEM,
+    SERVICE_STOP_DRYING,
     SERVICE_STOP_PRINT,
 )
 from .coordinator import PrintOpsDataUpdateCoordinator
@@ -97,6 +107,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: PrintOpsConfigEntry) -> 
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+    websocket = printops_ws.PrintOpsWebSocket(hass, coordinator)
+    websocket.async_start()
+    entry.async_on_unload(websocket.async_stop)
+
     await _async_register_services(hass)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     return True
@@ -116,6 +130,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: PrintOpsConfigEntry) ->
                 SERVICE_SET_PRINT_SPEED,
                 SERVICE_START_QUEUE_ITEM,
                 SERVICE_CANCEL_QUEUE_ITEM,
+                SERVICE_START_DRYING,
+                SERVICE_STOP_DRYING,
             ):
                 hass.services.async_remove(DOMAIN, service)
     return unload_ok
@@ -156,6 +172,29 @@ def _resolve_queue_coordinator(hass: HomeAssistant, call: ServiceCall) -> PrintO
     if device_id or entity_id:
         raise ServiceValidationError("Target does not belong to a configured PrintOps instance")
     return next(iter(coordinators.values()))
+
+
+def _resolve_ams_unit(hass: HomeAssistant, call: ServiceCall) -> tuple[PrintOpsDataUpdateCoordinator, int, int]:
+    """Resolve an AMS-device service target to (coordinator, printer_id, unit_id)."""
+    dev_reg = dr.async_get(hass)
+    device = dev_reg.async_get(call.data[ATTR_DEVICE_ID])
+    if device is None:
+        raise ServiceValidationError("Target is not a PrintOps AMS unit")
+
+    for domain, ident in device.identifiers:
+        if domain != DOMAIN or "_ams_" not in ident:
+            continue
+        # AMS devices are identified as "{serial}_ams_{unit_id}".
+        serial, _, unit_id = ident.rpartition("_ams_")
+        if not serial or not unit_id.isdigit():
+            break
+        for coordinator in hass.data.get(DOMAIN, {}).values():
+            for printer_id, printer in coordinator.data.printers.items():
+                if printer.serial_number == serial:
+                    return coordinator, printer_id, int(unit_id)
+        raise ServiceValidationError(f"No PrintOps printer found for AMS unit of serial {serial}")
+
+    raise ServiceValidationError("Target is not a PrintOps AMS unit")
 
 
 def _resolve_printer(hass: HomeAssistant, call: ServiceCall) -> tuple[PrintOpsDataUpdateCoordinator, int]:
@@ -240,6 +279,38 @@ async def _async_register_services(hass: HomeAssistant) -> None:
             raise HomeAssistantError(str(err)) from err
         await coordinator.async_request_refresh()
 
+    async def _handle_start_drying(call: ServiceCall) -> None:
+        coordinator, printer_id, unit_id = _resolve_ams_unit(hass, call)
+        temp = int(call.data.get(ATTR_TEMP, DRYING_MIN_TEMP))
+        duration = int(call.data.get(ATTR_DURATION, 4))
+        if not DRYING_MIN_TEMP <= temp <= DRYING_MAX_TEMP:
+            raise ServiceValidationError(f"Temperature must be {DRYING_MIN_TEMP}-{DRYING_MAX_TEMP} °C")
+        if not DRYING_MIN_DURATION <= duration <= DRYING_MAX_DURATION:
+            raise ServiceValidationError(f"Duration must be {DRYING_MIN_DURATION}-{DRYING_MAX_DURATION} hours")
+        try:
+            await coordinator.client.async_start_drying(
+                printer_id,
+                unit_id,
+                temp,
+                duration,
+                rotate_tray=bool(call.data.get(ATTR_ROTATE_TRAY, False)),
+            )
+        except PrintOpsAuthError as err:
+            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
+        except PrintOpsError as err:
+            raise HomeAssistantError(str(err)) from err
+        await coordinator.async_request_refresh()
+
+    async def _handle_stop_drying(call: ServiceCall) -> None:
+        coordinator, printer_id, unit_id = _resolve_ams_unit(hass, call)
+        try:
+            await coordinator.client.async_stop_drying(printer_id, unit_id)
+        except PrintOpsAuthError as err:
+            raise HomeAssistantError(f"PrintOps rejected the API key: {err}") from err
+        except PrintOpsError as err:
+            raise HomeAssistantError(str(err)) from err
+        await coordinator.async_request_refresh()
+
     hass.services.async_register(DOMAIN, SERVICE_PAUSE_PRINT, _handle_pause)
     hass.services.async_register(DOMAIN, SERVICE_RESUME_PRINT, _handle_resume)
     hass.services.async_register(DOMAIN, SERVICE_STOP_PRINT, _handle_stop)
@@ -282,4 +353,23 @@ async def _async_register_services(hass: HomeAssistant) -> None:
                 vol.Optional(ATTR_ENTITY_ID): str,
             }
         ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_START_DRYING,
+        _handle_start_drying,
+        schema=vol.Schema(
+            {
+                vol.Required(ATTR_DEVICE_ID): str,
+                vol.Optional(ATTR_TEMP, default=DRYING_MIN_TEMP): vol.All(vol.Coerce(int)),
+                vol.Optional(ATTR_DURATION, default=4): vol.All(vol.Coerce(int)),
+                vol.Optional(ATTR_ROTATE_TRAY, default=False): bool,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_STOP_DRYING,
+        _handle_stop_drying,
+        schema=vol.Schema({vol.Required(ATTR_DEVICE_ID): str}),
     )

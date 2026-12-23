@@ -3,6 +3,22 @@
 ## [Unreleased]
 
 ### Added
+- Live updates: PrintOps `printer_status` WebSocket events update entities
+  immediately; polling stays as fallback (API key needs the
+  websocket-connect permission, otherwise it keeps polling)
+- Build plate: `awaiting_plate_clear` binary sensor and a clear-plate button
+- "Next queue item" sensor with name, ID and waiting reason (the ID for the
+  queue services)
+- Smart plugs: power and energy (today/total) sensors per plug plus a switch
+  for controllable plugs (Tasmota/HA/REST; MQTT plugs stay monitor-only);
+  switching off a printing printer's power plug is blocked
+- Print speed select (silent/standard/sport/ludicrous), fan speed sensors
+  (cooling/auxiliary/chamber/heatbreak), chamber target temperature,
+  active nozzle and active tray sensors
+- AMS drying: drying status and target temperature sensors per unit and
+  `start_drying` / `stop_drying` services (target the AMS device)
+- Maintenance overview (due/warning counts) and firmware-update binary
+  sensor per printer, fetched every ~5 minutes with error tolerance
 - Second nozzle sensors (`nozzle_2` temperature/target) on dual-nozzle printers,
   created only when the printer reports the keys
 - External spool sensors (`vt_tray`), one per spool, with the same attributes

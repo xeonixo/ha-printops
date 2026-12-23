@@ -39,12 +39,21 @@ STATUS_PAYLOAD = {
         "bed": 60.1,
         "bed_target": 60,
         "chamber": 38.0,
+        "chamber_target": 45,
     },
     "wifi_signal": -52,
     "door_open": False,
     "chamber_light": True,
     "sdcard": True,
     "timelapse": False,
+    "awaiting_plate_clear": False,
+    "speed_level": 2,
+    "cooling_fan_speed": 60,
+    "big_fan1_speed": 40,
+    "big_fan2_speed": 30,
+    "heatbreak_fan_speed": 80,
+    "active_extruder": 1,
+    "tray_now": 4,
     "hms_errors": [
         {
             "code": "0x4000",
@@ -67,6 +76,7 @@ STATUS_PAYLOAD = {
             "temp": 31.5,
             "dry_time": 45,
             "dry_status": 2,
+            "dry_target_temp": 65,
             "is_ams_ht": False,
             "tray": [
                 {
@@ -84,7 +94,13 @@ STATUS_PAYLOAD = {
 
 QUEUE_PAYLOAD = [
     {"id": 10, "printer_id": 1, "status": "printing"},
-    {"id": 11, "printer_id": None, "status": "pending"},
+    {
+        "id": 11,
+        "printer_id": None,
+        "status": "pending",
+        "archive_name": "Benchy plate 2",
+        "waiting_reason": "Waiting for a free printer",
+    },
     {"id": 12, "printer_id": None, "status": "pending"},
     {"id": 13, "printer_id": 1, "status": "completed"},
 ]
@@ -115,8 +131,59 @@ STATUS_SECOND_PAYLOAD = {
 }
 
 PLUGS_PAYLOAD = [
-    {"id": 5, "name": "Printer plug", "printer_id": 1, "last_state": "on"},
+    {
+        "id": 5,
+        "name": "Printer plug",
+        "printer_id": 1,
+        "last_state": "on",
+        "plug_type": "tasmota",
+        "controls_printer_power": True,
+    },
+    {
+        "id": 6,
+        "name": "MQTT plug",
+        "printer_id": None,
+        "last_state": "off",
+        "plug_type": "mqtt",
+        "controls_printer_power": False,
+    },
 ]
+
+PLUG_STATUS_PAYLOAD = {
+    "state": "ON",
+    "reachable": True,
+    "device_name": "Sonoff S31",
+    "energy": {"power": 123.5, "today": 1.25, "total": 42.0},
+}
+
+MAINTENANCE_PAYLOAD = [
+    {
+        "printer_id": 1,
+        "printer_name": "X1C",
+        "printer_model": "BL-P001",
+        "total_print_hours": 100.5,
+        "maintenance_items": [],
+        "due_count": 1,
+        "warning_count": 2,
+    }
+]
+
+FIRMWARE_PAYLOAD = {
+    "updates": [
+        {
+            "printer_id": 1,
+            "printer_name": "X1C",
+            "model": "BL-P001",
+            "current_version": "01.09.00.00",
+            "latest_version": "01.10.00.00",
+            "update_available": True,
+            "download_url": None,
+            "release_notes": None,
+            "available_versions": [],
+        }
+    ],
+    "updates_available": 1,
+}
 
 HEALTH_PAYLOAD = {"status": "ok"}
 
@@ -213,6 +280,9 @@ def mock_api():
             base_url=BASE_URL,
         ) -> None:
             api = base_url.rstrip("/") + "/api/v1"
+            # The WebSocket token is rejected by default, so tests exercise the
+            # polling path; the WebSocket itself is covered by a real test server.
+            mocked.post(f"{api}/auth/ws-token", status=403, payload={"detail": "forbidden"})
             mocked.get(f"{api}/system/health", payload=HEALTH_PAYLOAD)
             mocked.get(f"{api}/printers/", payload=printers_payload)
             for printer in printers_payload:
@@ -246,5 +316,23 @@ def mock_api():
                 mocked.post(f"{api}/queue/{item['id']}/cancel", payload={"success": True})
             mocked.get(f"{api}/queue/", payload=queue_payload)
             mocked.get(f"{api}/smart-plugs/", payload=plugs_payload)
+            for plug in plugs_payload:
+                mocked.get(f"{api}/smart-plugs/{plug['id']}/status", payload=PLUG_STATUS_PAYLOAD)
+                mocked.post(f"{api}/smart-plugs/{plug['id']}/control", payload={"success": True})
+            for printer in printers_payload:
+                pid = printer["id"]
+                mocked.post(f"{api}/printers/{pid}/clear-plate", payload={"success": True})
+                for ams_id in (1,):
+                    mocked.post(
+                        f"{api}/printers/{pid}/drying/start"
+                        f"?ams_id={ams_id}&temp=55&duration=6&filament=&rotate_tray=false",
+                        payload={"status": "drying_started"},
+                    )
+                    mocked.post(
+                        f"{api}/printers/{pid}/drying/stop?ams_id={ams_id}",
+                        payload={"status": "drying_stopped"},
+                    )
+            mocked.get(f"{api}/maintenance/overview", payload=MAINTENANCE_PAYLOAD)
+            mocked.get(f"{api}/firmware/updates", payload=FIRMWARE_PAYLOAD)
 
         yield _register

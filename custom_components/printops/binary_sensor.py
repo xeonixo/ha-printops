@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -69,6 +70,12 @@ PRINTER_BINARY_SENSORS: tuple[PrintOpsBinarySensorDescription, ...] = (
         icon="mdi:video",
         is_on_fn=lambda s: s.timelapse,
     ),
+    PrintOpsBinarySensorDescription(
+        key="awaiting_plate_clear",
+        translation_key="awaiting_plate_clear",
+        icon="mdi:tray-alert",
+        is_on_fn=lambda s: s.awaiting_plate_clear,
+    ),
 )
 
 
@@ -122,6 +129,39 @@ class PrintOpsPlugBinarySensor(PrintOpsPlugEntity, BinarySensorEntity):
         return plug.last_state.lower() == "on"
 
 
+class PrintOpsFirmwareUpdateBinarySensor(PrintOpsPrinterEntity, BinarySensorEntity):
+    """Whether a firmware update is available for the printer."""
+
+    _attr_translation_key = "firmware_update"
+    _attr_device_class = BinarySensorDeviceClass.UPDATE
+
+    def __init__(self, coordinator: PrintOpsDataUpdateCoordinator, printer_id: int) -> None:
+        super().__init__(coordinator, printer_id)
+        self._attr_unique_id = f"{coordinator.config_entry.entry_id}_{printer_id}_firmware_update"
+
+    def _update_info(self) -> Any:
+        return next(
+            (f for f in self.coordinator.data.firmware if f.printer_id == self._printer_id), None
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        info = self._update_info()
+        if info is None:
+            return None
+        return info.update_available
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        info = self._update_info()
+        if info is None:
+            return {}
+        return {
+            "current_version": info.current_version,
+            "latest_version": info.latest_version,
+        }
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: PrintOpsConfigEntry,
@@ -143,6 +183,7 @@ async def async_setup_entry(
                     PrintOpsPrinterBinarySensor(coordinator, printer_id, description)
                     for description in PRINTER_BINARY_SENSORS
                 )
+                new.append(PrintOpsFirmwareUpdateBinarySensor(coordinator, printer_id))
         for plug in coordinator.data.plugs:
             if plug.id not in known_plugs:
                 known_plugs.add(plug.id)

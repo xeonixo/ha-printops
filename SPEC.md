@@ -44,22 +44,25 @@ hatch run lint:all  or  ruff check custom_components/ tests/
 ## Project Structure
 ```
 custom_components/printops/
-  __init__.py          → entry setup/unload, coordinator wiring
+  __init__.py          → entry setup/unload, coordinator + WebSocket wiring, services, v1→2 migration
   manifest.json        → domain printops, config_flow: true, iot_class: local_polling
   hacs.json            → (repo root) name, render_readme
   config_flow.py       → URL + API key, connection test against /api/v1/system or /api/v1/printers
-  api.py               → thin async REST client (X-API-Key header, timeout, error mapping)
-  coordinator.py       → DataUpdateCoordinator, 30 s scan interval
+  api.py               → thin async REST/WS-token client (X-API-Key header, timeout, error mapping)
+  coordinator.py       → DataUpdateCoordinator, 30 s scan interval (fallback), slow maintenance/firmware cycle
+  ws.py                → live `printer_status` push via /api/v1/ws, backoff reconnect
   const.py             → DOMAIN, CONF_* keys, defaults
-  entity.py            → PrintOpsEntity base (device_info per printer)
-  sensor.py            → printer state, progress, remaining time, current file, temps, wifi, hms count, queue length
-  binary_sensor.py     → online, printing, door, chamber light, sdcard, plug state
-  strings.json + translations/en.json (de.json later)
+  entity.py            → entity bases (printer, hub, AMS device, plug)
+  sensor.py            → printer state/progress/temps/fans/queue/plug energy/maintenance sensors, dynamic discovery
+  binary_sensor.py     → online, printing, door, chamber light, sdcard, timelapse, plate clear, firmware update, plug state
+  switch.py            → chamber light switch, smart plug switch (off blocked while printing)
+  select.py            → print speed (silent/standard/sport/ludicrous)
+  button.py            → clear build plate
+  image.py             → cover image of the current print
+  strings.json + translations/en.json, de.json
 tests/
-  conftest.py          → mock PrintOps API (aiohttp test server or aioresponses)
-  test_config_flow.py  → happy path, wrong key, unreachable host
-  test_sensor.py       → entity values from fixture payloads
-  test_coordinator.py  → refresh, error → unavailable
+  conftest.py          → mock PrintOps API (aioresponses) + real WS test server
+  test_config_flow.py, test_init.py, test_services.py, test_extra_entities.py, test_issue2.py, test_issue3.py
 README.md              → HACS badge, setup, screenshots
 SPEC.md                → this file
 ```
@@ -96,12 +99,12 @@ SPEC.md                → this file
 - README documents setup; MQTT-discovery alternative is cross-linked.
 
 ## Out of Scope (Deferred)
-- Write actions (start/pause/stop print, light) → V2 services via REST.
-- Webhook-based push events instead of polling → V2.
-- Camera entity → V2 (PrintOps camera proxy endpoints).
-- MQTT support inside the integration → stays in PrintOps discovery layer.
-- Energy sensors from smart plugs → V2 (V1 exposes plug on/off state only).
-- German translation → V1.1.
+- Webhook-based push events instead of polling → superseded: the WebSocket
+  (`/api/v1/ws`) now provides live updates with polling fallback.
+- Camera entity → deferred (needs a camera stream token).
+- MQTT support inside the integration → stays in PrintOps' discovery layer.
+- Energy sensors from smart plugs → implemented (power, today/total kWh).
+- German translation → implemented in 0.2.0.
 
 ## Decisions (resolved — owner has no HA background, decided by best practice)
 1. Repo name: `ha-printops` (matches ha-bambulab naming).
@@ -114,7 +117,13 @@ SPEC.md                → this file
 ## API Contract (PrintOps REST, API key scope `can_read_status`, header `X-API-Key: bb_...`)
 - `GET /api/v1/system/health` → config-flow validation (200 = reachable + valid key)
 - `GET /api/v1/printers/` → `list[PrinterResponse]` (`id`, `name`, `serial_number`, `model`, `firmware_version`, `nozzle_count`)
-- `GET /api/v1/printers/{id}/status` → `PrinterStatus` (`connected`, `state`, `progress`, `remaining_time`, `gcode_file`, `subtask_name`, `temperatures` dict with keys `nozzle`, `nozzle_target`, `nozzle_2`, `nozzle_2_target`, `bed`, `bed_target`, `chamber`, `chamber_target`, `wifi_signal`, `door_open`, `chamber_light`, `sdcard`, `timelapse`, `hms_errors`, `ams`, `layer_num`, `total_layers`, `stg_cur_name`)
-- `GET /api/v1/queue/` → `list[PrintQueueItemResponse]` (`status`: `pending|printing|completed|failed|skipped|cancelled`, `printer_id`)
-- `GET /api/v1/smart-plugs/` → `list[SmartPlugResponse]` (`id`, `name`, `last_state`, `printer_id`)
+- `GET /api/v1/printers/{id}/status` → `PrinterStatus` (all fields below incl. `nozzle_2`/`nozzle_2_target`, `chamber_target`, fan speeds, `speed_level`, `active_extruder`, `tray_now`, `awaiting_plate_clear`, `hms_errors` with `description`/`severity`/`full_code`, `ams` (incl. `dry_status`/`dry_target_temp`), `vt_tray`)
+- `GET /api/v1/printers/{id}/cover` → cover image bytes (media-token route that accepts `X-API-Key`; 404 when no print runs)
+- `GET /api/v1/queue/` → `list[PrintQueueItemResponse]` (`status`, `printer_id`, `archive_name`, `waiting_reason`)
+- `GET /api/v1/smart-plugs/` → `list[SmartPlugResponse]` (`id`, `name`, `last_state`, `printer_id`, `plug_type`, `controls_printer_power`)
+- `GET /api/v1/smart-plugs/{id}/status` → plug state + `energy` (`power`, `today`, `total`)
+- `GET /api/v1/maintenance/overview` → per-printer `due_count`/`warning_count`
+- `GET /api/v1/firmware/updates` → per-printer `update_available` with versions
+- `POST /api/v1/auth/ws-token` + `WS /api/v1/ws` → live `printer_status` push (websocket-connect permission)
+- Control (scope `can_control_printer`): `POST .../print/{pause,resume,stop}`, `chamber-light`, `print-speed`, `clear-plate`, `drying/{start,stop}`, `/smart-plugs/{id}/control`; queue (`can_queue`): `POST /queue/{id}/{start,cancel}`
 - 401/403 → invalid auth; connection errors → cannot connect.
