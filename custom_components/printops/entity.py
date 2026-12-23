@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -10,18 +12,27 @@ from .coordinator import PrintOpsDataUpdateCoordinator
 from .models import Printer, PrinterStatus, SmartPlug
 
 # via_device_id replaced via_device in newer Home Assistant; keep supporting
-# the minimum HA version (2025.1) via the legacy key until it is removed (2027.8).
+# the minimum HA version (2025.1) via the legacy key (removed in HA 2027.12).
 SUPPORTS_VIA_DEVICE_ID = "via_device_id" in DeviceInfo.__annotations__
 
 
-def with_via_device(info: DeviceInfo, via_device_id: str | None, legacy_identifiers: tuple[str, str]) -> DeviceInfo:
-    """Attach a parent device using via_device_id when HA supports it."""
+def via_device_kwargs(
+    via_device_id: str | None, legacy_identifiers: tuple[str, str]
+) -> dict[str, Any]:
+    """Keyword arguments that attach a parent device to a DeviceInfo.
+
+    Newer Home Assistant versions read ``via_device_id`` (DeviceInfo is a
+    dataclass there — setting it through mapping access is deprecated and
+    stops working in HA 2027.12, so always pass it as a keyword); older
+    versions use ``via_device``. Both keywords are accepted by the
+    DeviceInfo constructor on their respective version.
+    """
     if SUPPORTS_VIA_DEVICE_ID:
         if via_device_id:
-            info["via_device_id"] = via_device_id
+            return {"via_device_id": via_device_id}
     elif legacy_identifiers:
-        info["via_device"] = legacy_identifiers
-    return info
+        return {"via_device": legacy_identifiers}
+    return {}
 
 
 def ams_unit_label(unit_id: int) -> str:
@@ -116,13 +127,13 @@ class PrintOpsPlugEntity(CoordinatorEntity[PrintOpsDataUpdateCoordinator]):
         super().__init__(coordinator)
         self._plug_id = plug_id
         plug = self._find_plug(plug_id)
-        info: DeviceInfo = DeviceInfo(
+        self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{coordinator.config_entry.entry_id}_plug_{plug_id}")},
             name=plug.name if plug else f"Plug {plug_id}",
             manufacturer="PrintOps",
-        )
-        self._attr_device_info = with_via_device(
-            info, coordinator.hub_device_id, (DOMAIN, coordinator.config_entry.entry_id)
+            **via_device_kwargs(
+                coordinator.hub_device_id, (DOMAIN, coordinator.config_entry.entry_id)
+            ),
         )
 
     def _find_plug(self, plug_id: int) -> SmartPlug | None:

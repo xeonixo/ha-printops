@@ -262,23 +262,17 @@ async def test_ams_units_get_separate_devices(
     assert entry.device_id == unit_b.id
 
 
-def test_with_via_device_helper(monkeypatch) -> None:
+def test_via_device_kwargs_helper(monkeypatch) -> None:
     """via_device_id is used when HA supports it, via_device otherwise."""
-    from homeassistant.helpers.device_registry import DeviceInfo
-
-    from custom_components.printops.entity import SUPPORTS_VIA_DEVICE_ID, with_via_device
+    import custom_components.printops.entity as entity_mod
+    from custom_components.printops.entity import SUPPORTS_VIA_DEVICE_ID, via_device_kwargs
 
     hub_id = "abc123"
 
     if SUPPORTS_VIA_DEVICE_ID:
-        info = with_via_device({"identifiers": {(DOMAIN, "plug_1")}}, hub_id, (DOMAIN, "entry"))
-        assert info["via_device_id"] == hub_id
+        assert via_device_kwargs(hub_id, (DOMAIN, "entry")) == {"via_device_id": hub_id}
+        assert via_device_kwargs(None, (DOMAIN, "entry")) == {}
     else:
-        info = with_via_device({"identifiers": {(DOMAIN, "plug_1")}}, hub_id, (DOMAIN, "entry"))
-        assert info["via_device"] == (DOMAIN, "entry")
-        monkeypatch.setitem(DeviceInfo.__annotations__, "via_device_id", "str")
-        import custom_components.printops.entity as entity_mod
-
+        assert via_device_kwargs(hub_id, (DOMAIN, "entry")) == {"via_device": (DOMAIN, "entry")}
         monkeypatch.setattr(entity_mod, "SUPPORTS_VIA_DEVICE_ID", True)
-        info = with_via_device({"identifiers": {(DOMAIN, "plug_1")}}, hub_id, (DOMAIN, "entry"))
-        assert info["via_device_id"] == hub_id and "via_device" not in info
+        assert via_device_kwargs(hub_id, (DOMAIN, "entry")) == {"via_device_id": hub_id}

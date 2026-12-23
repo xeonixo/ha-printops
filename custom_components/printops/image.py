@@ -20,6 +20,10 @@ _LOGGER = logging.getLogger(__name__)
 class PrintOpsCoverImage(PrintOpsPrinterEntity, ImageEntity):
     """Cover image of the current print; timestamp bumps when a new print starts."""
 
+    # PrintOps serves the cover as PNG (verified against the source);
+    # clients that pick a decoder from the Content-Type header rely on this.
+    _attr_content_type = "image/png"
+
     def __init__(self, coordinator: PrintOpsDataUpdateCoordinator, printer_id: int) -> None:
         PrintOpsPrinterEntity.__init__(self, coordinator, printer_id)
         ImageEntity.__init__(self, coordinator.hass)
@@ -57,6 +61,8 @@ class PrintOpsCoverImage(PrintOpsPrinterEntity, ImageEntity):
 
 class PrintOpsCameraImage(PrintOpsPrinterEntity, ImageEntity):
     """Live snapshot of the printer camera, refreshed with every poll."""
+
+    _attr_content_type = "image/jpeg"
 
     def __init__(self, coordinator: PrintOpsDataUpdateCoordinator, printer_id: int) -> None:
         PrintOpsPrinterEntity.__init__(self, coordinator, printer_id)

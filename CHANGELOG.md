@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.2] - 2026-12-23
+
+### Fixed
+- The cover image is now served with the correct content type
+  (`image/png`, matching what PrintOps returns) instead of Home
+  Assistant's `image/jpeg` default — clients that pick a decoder from
+  the `Content-Type` header (e.g. ESPHome `online_image` with
+  `format: AUTO`) no longer misidentify PNG data as JPEG. The camera
+  snapshot image now states its content type explicitly (`image/jpeg`)
+- Plug devices are linked to the hub via `via_device_id` passed as a
+  DeviceInfo keyword instead of deprecated mapping access, removing the
+  "custom integration 'printops' sets `DeviceInfo['via_device_id']`"
+  warning (mapping access stops working in Home Assistant 2027.12)
+
 ## [0.5.1] - 2026-12-23
 
 ### Added
