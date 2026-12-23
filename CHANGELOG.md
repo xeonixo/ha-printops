@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0] - 2026-12-23
 
 ### Added
 - Live updates: PrintOps `printer_status` WebSocket events update entities
